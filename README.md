@@ -1,0 +1,78 @@
+# Gotham Drone Triage
+
+A system for detecting drone GPS spoofing and triaging the alerts. Simulated
+drones report their positions, some of them faked. A detector flags suspicious
+movement, and an operator approves or rejects each suggestion. Every decision is
+recorded in an audit log.
+
+**Status:** Phase 1, project setup complete. The simulator, detector, backend
+and triage screen are not built yet. See the [roadmap](docs/ROADMAP.md).
+
+## Stack
+
+- Python 3.11
+- PostgreSQL 17
+- FastAPI and Uvicorn
+- psycopg 3
+- pytest
+
+## Folders
+
+| Folder | Job |
+|---|---|
+| [simulator](simulator/README.md) | Create flights and inject attacks |
+| [detector](detector/README.md) | Score telemetry and raise alerts |
+| [backend](backend/README.md) | API, roles, decisions, audit log |
+| [frontend](frontend/README.md) | Triage screen |
+| [db](db/README.md) | Schema and database scripts |
+| [tests](tests/README.md) | Automated tests |
+| [docs](docs/README.md) | Roadmap, architecture, metrics |
+
+## Setup (macOS with Homebrew)
+
+1. Create the Python environment, from the project root:
+
+   ```bash
+   python3.11 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+
+2. Install and start Postgres:
+
+   ```bash
+   brew install postgresql@17
+   brew services start postgresql@17
+   export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
+   ```
+
+3. Make Postgres check passwords. Homebrew's default accepts any password from
+   this computer. In `$(brew --prefix)/var/postgresql@17/pg_hba.conf`, change
+   `trust` to `scram-sha-256` on the lines starting with `host`, then run:
+
+   ```bash
+   brew services restart postgresql@17
+   ```
+
+4. Create the app user and its database. Choose a password when asked:
+
+   ```bash
+   createuser --pwprompt gotham_app
+   createdb --owner=gotham_app gotham_drone
+   ```
+
+5. Copy the example settings, then put your password in `.env`:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+6. Check the connection:
+
+   ```bash
+   python db/check_connection.py
+   ```
+
+## License
+
+[MIT](LICENSE)
