@@ -1,0 +1,134 @@
+-- Every table in Brother Eye. Names match ontology/ontology.yaml.
+-- Run with:  python -m db.create_tables
+
+-- People and drones
+
+CREATE TABLE users (
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    username      text NOT NULL UNIQUE,
+    display_name  text NOT NULL,
+    password_hash text NOT NULL,  -- never listed in the ontology
+    role          text NOT NULL CHECK (role IN ('operator', 'viewer')),
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE drones (
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    callsign      text NOT NULL UNIQUE,
+    model         text NOT NULL,
+    max_speed_mps double precision NOT NULL CHECK (max_speed_mps > 0),
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Flights and their GPS reports
+
+CREATE TABLE flights (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    drone_id   bigint NOT NULL REFERENCES drones (id),
+    started_at timestamptz NOT NULL,
+    ended_at   timestamptz,  -- empty while the drone is still flying
+    status     text NOT NULL DEFAULT 'in_progress'
+               CHECK (status IN ('in_progress', 'completed')),
+    CHECK (ended_at >= started_at)
+);
+
+CREATE INDEX ON flights (drone_id);
+
+CREATE TABLE positions (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    flight_id   bigint NOT NULL REFERENCES flights (id),
+    recorded_at timestamptz NOT NULL,
+    received_at timestamptz NOT NULL,
+    latitude    double precision NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude   double precision NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    altitude_m  double precision NOT NULL,
+    speed_mps   double precision NOT NULL CHECK (speed_mps >= 0),
+    heading_deg double precision NOT NULL
+                CHECK (heading_deg >= 0 AND heading_deg < 360),
+    source      text NOT NULL CHECK (source IN ('simulator', 'opensky'))
+);
+
+-- The detector reads one flight at a time, in time order.
+CREATE INDEX ON positions (flight_id, recorded_at);
+
+-- Alerts and what people decided
+
+CREATE TABLE alerts (
+    id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    flight_id        bigint NOT NULL REFERENCES flights (id),
+    alert_type       text NOT NULL CHECK (alert_type IN ('gps_spoofing')),
+    score            double precision NOT NULL,
+    reason           text NOT NULL,
+    suggested_action text NOT NULL,
+    status           text NOT NULL DEFAULT 'pending'
+                     CHECK (status IN ('pending', 'approved', 'rejected')),
+    window_start     timestamptz NOT NULL,
+    window_end       timestamptz NOT NULL,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    CHECK (window_end >= window_start)
+);
+
+CREATE INDEX ON alerts (flight_id);
+
+CREATE TABLE decisions (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    alert_id   bigint NOT NULL UNIQUE REFERENCES alerts (id),  -- one final decision
+    user_id    bigint NOT NULL REFERENCES users (id),
+    decision   text NOT NULL CHECK (decision IN ('approved', 'rejected')),
+    reason     text,
+    decided_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ON decisions (user_id);
+
+-- Audit log: rows can be added, never changed or removed
+
+CREATE TABLE audit_log (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    user_id    bigint REFERENCES users (id),  -- empty when the system acted
+    action     text NOT NULL,                 -- for example 'alert.approved'
+    alert_id   bigint REFERENCES alerts (id),
+    details    jsonb NOT NULL DEFAULT '{}'
+);
+
+CREATE FUNCTION block_audit_log_changes() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'audit_log is append-only';
+END;
+$$;
+
+CREATE TRIGGER audit_log_append_only
+BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log
+FOR EACH STATEMENT EXECUTE FUNCTION block_audit_log_changes();
+
+-- The answer key: one row per attacked position.
+-- Only the simulator writes this, and only evaluation code reads it.
+
+CREATE TABLE attack_labels (
+    position_id bigint PRIMARY KEY REFERENCES positions (id),
+    attack_type text NOT NULL CHECK (attack_type IN ('gps_spoofing'))
+);
+
+-- Unused until Phase 3
+
+CREATE TABLE commands (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    flight_id    bigint NOT NULL REFERENCES flights (id),
+    command_type text NOT NULL,
+    source       text NOT NULL,
+    issued_at    timestamptz NOT NULL
+);
+
+CREATE INDEX ON commands (flight_id, issued_at);
+
+CREATE TABLE telemetry_messages (
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    flight_id       bigint NOT NULL REFERENCES flights (id),
+    sequence_number bigint NOT NULL,
+    sent_at         timestamptz NOT NULL,
+    received_at     timestamptz NOT NULL
+);
+
+CREATE INDEX ON telemetry_messages (flight_id, sequence_number);

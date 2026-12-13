@@ -7,12 +7,12 @@ can be swapped.
 ## Phase 1: Core backend and triage
 
 - [x] Step 0: project setup
-- [ ] Step 1: database and ontology layer
+- [x] Step 1: database and ontology layer
   - [x] Agree on object types, properties and link types
   - [x] One config file that defines them, for the API and UI to read instead of
         hardcoding each table
   - [x] Small loader module with tests
-  - [ ] Postgres tables that match the config
+  - [x] Postgres tables that match the config
 - [ ] Simulator with GPS spoofing
 - [ ] FastAPI backend
 - [ ] Rule-based detector

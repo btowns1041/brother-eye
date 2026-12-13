@@ -5,9 +5,9 @@ drones report their positions, some of them faked. A detector flags suspicious
 movement, and an operator approves or rejects each suggestion. Every decision is
 recorded in an audit log.
 
-**Status:** Phase 1. Project setup and the ontology config are done. The
-database tables, simulator, detector, backend and triage screen are not built
-yet. See the [roadmap](docs/ROADMAP.md).
+**Status:** Phase 1. Project setup, the ontology config and the database tables
+are done. The simulator, detector, backend and triage screen are not built yet.
+See the [roadmap](docs/ROADMAP.md).
 
 ## Stack
 
@@ -75,11 +75,20 @@ yet. See the [roadmap](docs/ROADMAP.md).
    python db/check_connection.py
    ```
 
+7. Create the tables:
+
+   ```bash
+   python -m db.create_tables
+   ```
+
 ## Tests
 
 ```bash
 pytest
 ```
+
+The tests need Postgres running. They build temporary tables and leave your data
+alone.
 
 ## License
 
