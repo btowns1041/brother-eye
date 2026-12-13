@@ -1,12 +1,13 @@
-# Gotham Drone Triage
+# Brother Eye
 
 A system for detecting drone GPS spoofing and triaging the alerts. Simulated
 drones report their positions, some of them faked. A detector flags suspicious
 movement, and an operator approves or rejects each suggestion. Every decision is
 recorded in an audit log.
 
-**Status:** Phase 1, project setup complete. The simulator, detector, backend
-and triage screen are not built yet. See the [roadmap](docs/ROADMAP.md).
+**Status:** Phase 1. Project setup and the ontology config are done. The
+database tables, simulator, detector, backend and triage screen are not built
+yet. See the [roadmap](docs/ROADMAP.md).
 
 ## Stack
 
@@ -24,6 +25,7 @@ and triage screen are not built yet. See the [roadmap](docs/ROADMAP.md).
 | [detector](detector/README.md) | Score telemetry and raise alerts |
 | [backend](backend/README.md) | API, roles, decisions, audit log |
 | [frontend](frontend/README.md) | Triage screen |
+| [ontology](ontology/README.md) | What the data means: objects and links |
 | [db](db/README.md) | Schema and database scripts |
 | [tests](tests/README.md) | Automated tests |
 | [docs](docs/README.md) | Roadmap, architecture, metrics |
@@ -57,8 +59,8 @@ and triage screen are not built yet. See the [roadmap](docs/ROADMAP.md).
 4. Create the app user and its database. Choose a password when asked:
 
    ```bash
-   createuser --pwprompt gotham_app
-   createdb --owner=gotham_app gotham_drone
+   createuser --pwprompt brother_eye_app
+   createdb --owner=brother_eye_app brother_eye
    ```
 
 5. Copy the example settings, then put your password in `.env`:
@@ -72,6 +74,12 @@ and triage screen are not built yet. See the [roadmap](docs/ROADMAP.md).
    ```bash
    python db/check_connection.py
    ```
+
+## Tests
+
+```bash
+pytest
+```
 
 ## License
 

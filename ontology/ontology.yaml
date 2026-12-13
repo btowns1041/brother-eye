@@ -1,0 +1,173 @@
+# The ontology: what the data means, in an operator's words.
+#
+# Object types are things, link types are named relationships between them.
+# The API and UI read this file instead of hardcoding tables.
+#
+# - Each property name is also its column name.
+# - Properties are required unless marked "required: false".
+# - "status: planned" hides a type from the API until it is built.
+#
+# Never list users.password_hash or the attack_labels table here. Anything in
+# this file can be shown to users, and the labels are the detector's answer key.
+
+version: 1
+
+object_types:
+  Drone:
+    label: Drone
+    table: drones
+    primary_key: id
+    title_property: callsign
+    properties:
+      id: { type: integer, label: ID }
+      callsign: { type: string, label: Callsign }
+      model: { type: string, label: Model }
+      max_speed_mps: { type: float, label: Max speed, unit: m/s }
+      created_at: { type: timestamp, label: Added }
+
+  Flight:
+    label: Flight
+    table: flights
+    primary_key: id
+    title_property: id
+    properties:
+      id: { type: integer, label: ID }
+      drone_id: { type: integer, label: Drone ID }
+      started_at: { type: timestamp, label: Started }
+      ended_at: { type: timestamp, label: Ended, required: false }
+      status: { type: enum, label: Status, values: [in_progress, completed] }
+
+  Position:
+    label: Position
+    table: positions
+    primary_key: id
+    title_property: recorded_at
+    properties:
+      id: { type: integer, label: ID }
+      flight_id: { type: integer, label: Flight ID }
+      recorded_at: { type: timestamp, label: Recorded }
+      # received_at minus recorded_at is the latency, used in Phase 3.
+      received_at: { type: timestamp, label: Received }
+      latitude: { type: float, label: Latitude, unit: deg }
+      longitude: { type: float, label: Longitude, unit: deg }
+      altitude_m: { type: float, label: Altitude, unit: m }
+      speed_mps: { type: float, label: Reported speed, unit: m/s }
+      heading_deg: { type: float, label: Heading, unit: deg }
+      # The data feed. It must never reveal whether a point was attacked.
+      source: { type: enum, label: Source, values: [simulator, opensky] }
+
+  Alert:
+    label: Alert
+    table: alerts
+    primary_key: id
+    title_property: reason
+    properties:
+      id: { type: integer, label: ID }
+      flight_id: { type: integer, label: Flight ID }
+      alert_type: { type: enum, label: Type, values: [gps_spoofing] }
+      score: { type: float, label: Score }
+      reason: { type: string, label: Reason }
+      suggested_action: { type: string, label: Suggested action }
+      status: { type: enum, label: Status, values: [pending, approved, rejected] }
+      window_start: { type: timestamp, label: Window start }
+      window_end: { type: timestamp, label: Window end }
+      created_at: { type: timestamp, label: Raised }
+
+  # Every user, viewers included. If an operator becomes a viewer, their past
+  # decisions still link to them.
+  Operator:
+    label: Operator
+    table: users
+    primary_key: id
+    title_property: display_name
+    properties:
+      id: { type: integer, label: ID }
+      username: { type: string, label: Username }
+      display_name: { type: string, label: Name }
+      role: { type: enum, label: Role, values: [operator, viewer] }
+      created_at: { type: timestamp, label: Added }
+
+  Command:
+    label: Command
+    status: planned
+    table: commands
+    primary_key: id
+    title_property: command_type
+    properties:
+      id: { type: integer, label: ID }
+      flight_id: { type: integer, label: Flight ID }
+      command_type: { type: string, label: Command }
+      source: { type: string, label: Source }
+      issued_at: { type: timestamp, label: Issued }
+
+  TelemetryMessage:
+    label: Telemetry message
+    status: planned
+    table: telemetry_messages
+    primary_key: id
+    title_property: sequence_number
+    properties:
+      id: { type: integer, label: ID }
+      flight_id: { type: integer, label: Flight ID }
+      sequence_number: { type: integer, label: Sequence number }
+      sent_at: { type: timestamp, label: Sent }
+      received_at: { type: timestamp, label: Received }
+
+link_types:
+  flew:
+    label: flew
+    from: Drone
+    to: Flight
+    cardinality: one_to_many
+    foreign_key: { table: flights, column: drone_id }
+
+  recorded:
+    label: recorded
+    from: Flight
+    to: Position
+    cardinality: one_to_many
+    foreign_key: { table: positions, column: flight_id }
+
+  triggered:
+    label: triggered
+    from: Flight
+    to: Alert
+    cardinality: one_to_many
+    foreign_key: { table: alerts, column: flight_id }
+
+  # One final decision per alert. The decisions table needs a UNIQUE constraint
+  # on alert_id to enforce it.
+  decided:
+    label: decided
+    from: Operator
+    to: Alert
+    cardinality: one_to_many
+    link_table: { table: decisions, from_column: user_id, to_column: alert_id }
+    properties:
+      decision: { type: enum, label: Decision, values: [approved, rejected] }
+      reason: { type: string, label: Reason, required: false }
+      decided_at: { type: timestamp, label: Decided }
+
+  received:
+    label: received
+    status: planned
+    from: Flight
+    to: Command
+    cardinality: one_to_many
+    foreign_key: { table: commands, column: flight_id }
+
+  sent:
+    label: sent
+    status: planned
+    from: Flight
+    to: TelemetryMessage
+    cardinality: one_to_many
+    foreign_key: { table: telemetry_messages, column: flight_id }
+
+  affected_nearby:
+    label: affected nearby
+    status: planned
+    from: Alert
+    to: Drone
+    cardinality: many_to_many
+    computed: Other drones close to the alert's flight during its time window

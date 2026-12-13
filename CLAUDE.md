@@ -1,4 +1,4 @@
-# Gotham Drone Triage: project context
+# Brother Eye: project context
 
 Simulated drones report GPS positions. Some are spoofed. The system detects
 them, ranks alerts, and lets a human operator approve or reject each
@@ -25,6 +25,7 @@ Read a folder's README.md before changing anything in it.
 | `detector/` | Score telemetry and raise alerts |
 | `backend/` | FastAPI: alerts, decisions, roles, audit log |
 | `frontend/` | Triage screen |
+| `ontology/` | Define objects, properties and links in one config file |
 | `db/` | Schema and database scripts |
 | `tests/` | pytest tests |
 | `docs/` | Roadmap, architecture, metrics |
@@ -37,6 +38,8 @@ Read a folder's README.md before changing anything in it.
   evaluation code compares the two.
 - Nothing executes automatically. Suggestions, including the Phase 2 LLM
   agent's, need an operator's decision.
+- The API and UI read object and link definitions from `ontology/ontology.yaml`
+  instead of hardcoding tables. Never add password hashes or attack labels to it.
 - The backend enforces roles. Hiding a button in the frontend is not security.
 - Secrets live in `.env` only. Pass values to SQL as parameters, never by
   building strings.
@@ -46,4 +49,5 @@ Read a folder's README.md before changing anything in it.
 ```bash
 source .venv/bin/activate
 python db/check_connection.py
+pytest
 ```
