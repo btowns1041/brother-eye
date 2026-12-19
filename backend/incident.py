@@ -84,10 +84,13 @@ def load_incident(conn: psycopg.Connection, ontology: Ontology, alert_id: int) -
             "latitude": row[1],
             "longitude": row[2],
             "altitude_m": row[3],
+            # From the flight controller, not GPS, so the page uses it to turn
+            # the drone model. It stays true while the position is faked.
+            "heading_deg": row[4],
             "in_window": alert["window_start"] <= row[0] <= alert["window_end"],
         }
         for row in conn.execute(
-            "SELECT recorded_at, latitude, longitude, altitude_m FROM positions"
+            "SELECT recorded_at, latitude, longitude, altitude_m, heading_deg FROM positions"
             " WHERE flight_id = %s ORDER BY recorded_at",
             (flight["id"],),
         )
@@ -101,13 +104,20 @@ def load_incident(conn: psycopg.Connection, ontology: Ontology, alert_id: int) -
     # Every other flight's positions during the same stretch of time.
     others: dict[int, list[dict]] = {}
     for row in conn.execute(
-        "SELECT flight_id, recorded_at, latitude, longitude, altitude_m FROM positions"
+        "SELECT flight_id, recorded_at, latitude, longitude, altitude_m, heading_deg"
+        " FROM positions"
         " WHERE flight_id <> %s AND recorded_at BETWEEN %s AND %s"
         " ORDER BY flight_id, recorded_at",
         (flight["id"], start, end),
     ):
         others.setdefault(row[0], []).append(
-            {"recorded_at": row[1], "latitude": row[2], "longitude": row[3], "altitude_m": row[4]}
+            {
+                "recorded_at": row[1],
+                "latitude": row[2],
+                "longitude": row[3],
+                "altitude_m": row[4],
+                "heading_deg": row[5],
+            }
         )
     reports = {
         flight_id: [Report(p["recorded_at"], p["latitude"], p["longitude"]) for p in points]

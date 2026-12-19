@@ -36,12 +36,14 @@
               <option value="streets">Street map</option>
             </select>
           </label>
+          <label><input type="checkbox" id="follow"> Follow <span id="follow-name">drone</span></label>
           <label><input type="checkbox" id="exaggerate" checked> Show heights ×5</label>
           <span class="hint">Untick for true scale. Drag to pan, right-drag to zoom,
             Ctrl-drag to tilt.</span>
         </div>
         <ul class="legend">
-          <li><span class="swatch track"></span> This drone's reported track</li>
+          <li><span class="swatch track"></span> This drone's reported track
+            (shadow on the ground below)</li>
           <li><span class="swatch window"></span> Alert window (reported positions look faked)</li>
           <li><span class="swatch nearby"></span> Nearby drone</li>
           <li><span class="swatch nearby-hit"></span> Nearby drone with its own alert</li>

@@ -116,6 +116,8 @@ def test_incident_has_the_alert_and_its_whole_track(db, scene):
     assert len(result["track"]) == 120
     # Seconds 40 to 70, both ends included.
     assert sum(point["in_window"] for point in result["track"]) == 31
+    # The page turns the drone model by its reported heading.
+    assert all(point["heading_deg"] == 0 for point in result["track"])
 
 
 def test_only_the_close_drone_is_nearby_with_its_own_alert(db, scene):
@@ -125,6 +127,7 @@ def test_only_the_close_drone_is_nearby_with_its_own_alert(db, scene):
     assert nearby[0]["closest_m"] == pytest.approx(500, abs=5)
     assert nearby[0]["alert_ids"] == [scene["nearby_alert"]]
     assert nearby[0]["track"]
+    assert "heading_deg" in nearby[0]["track"][0]
 
 
 def test_unknown_alert_gives_none(db):

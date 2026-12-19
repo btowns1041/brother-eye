@@ -12,6 +12,10 @@ const COLORS = {
   nearbyHit: "#ff9800",
 };
 const HEIGHT_SCALE = 5; // drones fly 50-120 m up, which is hard to see over km
+const MODEL_URL = "models/CesiumDrone.glb"; // see frontend/models/README.md
+// Cesium points a model's nose east at heading 0, but the drone reports a
+// compass heading, clockwise from north. The model's camera is its nose.
+const MODEL_HEADING_OFFSET_DEG = -90;
 
 // Esri's public World Imagery service. Asked for without a token, so nothing
 // ties the page to an account.
@@ -56,6 +60,10 @@ function toCartesian(point, scale) {
   return Cesium.Cartesian3.fromDegrees(point.longitude, point.latitude, point.altitude_m * scale);
 }
 
+function onGround(point) {
+  return Cesium.Cartesian3.fromDegrees(point.longitude, point.latitude);
+}
+
 // Split the track where it enters or leaves the alert window, so each part can
 // have its own colour. Neighbouring parts share a point, so the line has no gap.
 function splitByWindow(track) {
@@ -72,11 +80,72 @@ function splitByWindow(track) {
   return parts;
 }
 
-// A dot that moves along the track as the replay clock runs, with a short tail.
-function addMovingDrone(viewer, callsign, track, scale, css) {
+// The flight path in the air, with a dark outline so it stands out on the
+// imagery, and its shadow draped on the ground below, so height is easy to read.
+function addTrack(viewer, points, scale, css, width) {
+  viewer.entities.add({
+    polyline: {
+      positions: points.map((p) => toCartesian(p, scale)),
+      width,
+      material: new Cesium.PolylineOutlineMaterialProperty({
+        color: color(css),
+        outlineColor: Cesium.Color.BLACK.withAlpha(0.7),
+        outlineWidth: 1,
+      }),
+    },
+  });
+  viewer.entities.add({
+    polyline: {
+      positions: points.map(onGround),
+      // Drawn onto the ground itself, so it cannot flicker against the imagery.
+      clampToGround: true,
+      width: 2,
+      material: Cesium.Color.BLACK.withAlpha(0.35),
+    },
+  });
+}
+
+// Turn the model the way the drone says it is heading. The heading comes from
+// its flight controller, so the model keeps pointing true even while the GPS
+// position is being faked.
+function headingOverTime(track, scale) {
+  const orientation = new Cesium.SampledProperty(Cesium.Quaternion);
+  for (const point of track) {
+    if (!Number.isFinite(point.heading_deg)) continue; // never turn by NaN
+    const turn = new Cesium.HeadingPitchRoll(
+      Cesium.Math.toRadians(point.heading_deg + MODEL_HEADING_OFFSET_DEG),
+      0,
+      0,
+    );
+    orientation.addSample(
+      julian(point.recorded_at),
+      Cesium.Transforms.headingPitchRollQuaternion(toCartesian(point, scale), turn),
+    );
+  }
+  return orientation;
+}
+
+// A line from the drone straight down to the ground, redrawn every frame.
+function addDropLine(viewer, drone, css) {
+  viewer.entities.add({
+    polyline: {
+      positions: new Cesium.CallbackProperty((time) => {
+        const top = drone.position.getValue(time);
+        if (!top || !drone.isAvailable(time)) return [];
+        const below = Cesium.Cartographic.fromCartesian(top);
+        return [top, Cesium.Cartesian3.fromRadians(below.longitude, below.latitude, 0)];
+      }, false),
+      width: 1.5,
+      material: color(css).withAlpha(0.9),
+    },
+  });
+}
+
+// The 3D quadcopter that flies along the track as the replay clock runs.
+function addDrone(viewer, callsign, track, scale, css) {
   const position = new Cesium.SampledPositionProperty();
   for (const point of track) position.addSample(julian(point.recorded_at), toCartesian(point, scale));
-  viewer.entities.add({
+  const drone = viewer.entities.add({
     availability: new Cesium.TimeIntervalCollection([
       new Cesium.TimeInterval({
         start: julian(track[0].recorded_at),
@@ -84,46 +153,77 @@ function addMovingDrone(viewer, callsign, track, scale, css) {
       }),
     ]),
     position,
-    point: { pixelSize: 12, color: color(css), outlineColor: Cesium.Color.BLACK, outlineWidth: 2 },
+    orientation: headingOverTime(track, scale),
+    model: {
+      uri: MODEL_URL,
+      // Real size would be a speck from a kilometre away, so keep it visible.
+      minimumPixelSize: 56,
+      maximumScale: 400,
+      silhouetteColor: color(css),
+      silhouetteSize: 2,
+      runAnimations: true, // spins the propellers
+    },
     label: {
       text: callsign,
-      font: "13px system-ui, sans-serif",
-      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-      outlineWidth: 3,
-      outlineColor: Cesium.Color.BLACK,
-      pixelOffset: new Cesium.Cartesian2(0, -22),
-    },
-    path: { leadTime: 0, trailTime: 30, width: 3, material: color(css) },
-  });
-}
-
-function addLine(viewer, points, scale, css, width) {
-  viewer.entities.add({
-    polyline: { positions: points.map((p) => toCartesian(p, scale)), width, material: color(css) },
-  });
-  // A faint copy on the ground, so height is easy to judge when tilted.
-  viewer.entities.add({
-    polyline: {
-      positions: points.map((p) => Cesium.Cartesian3.fromDegrees(p.longitude, p.latitude)),
-      width: 1,
-      material: color(css).withAlpha(0.35),
+      font: "600 13px system-ui, sans-serif",
+      fillColor: color(css),
+      showBackground: true,
+      backgroundColor: Cesium.Color.fromCssColorString("#0b1220").withAlpha(0.8),
+      pixelOffset: new Cesium.Cartesian2(0, -40),
+      // Always drawn on top, so the ground never cuts it off.
+      disableDepthTestDistance: Number.POSITIVE_INFINITY,
     },
   });
+  addDropLine(viewer, drone, css);
+  return drone;
 }
 
+// Draw everything. Returns the alerted drone, so the camera can follow it.
 function draw(viewer, data, scale) {
   viewer.entities.removeAll();
   for (const part of splitByWindow(data.track)) {
     const css = part.inWindow ? COLORS.window : COLORS.track;
-    addLine(viewer, part.points, scale, css, part.inWindow ? 4 : 2);
+    addTrack(viewer, part.points, scale, css, part.inWindow ? 4 : 3);
   }
-  addMovingDrone(viewer, data.drone.callsign, data.track, scale, COLORS.track);
-
   for (const other of data.nearby) {
     const css = other.alert_ids.length ? COLORS.nearbyHit : COLORS.nearby;
-    addLine(viewer, other.track, scale, css, 2);
-    addMovingDrone(viewer, other.drone.callsign, other.track, scale, css);
+    addTrack(viewer, other.track, scale, css, 2);
+    addDrone(viewer, other.drone.callsign, other.track, scale, css);
   }
+  return addDrone(viewer, data.drone.callsign, data.track, scale, COLORS.track);
+}
+
+// Point the camera at the alert window and the drones near it, from the side
+// and a little above, rather than at the whole flight from far away.
+function frameIncident(viewer, data, scale) {
+  const points = [
+    ...data.track.filter((point) => point.in_window),
+    ...data.nearby.flatMap((other) => other.track),
+  ].map((point) => toCartesian(point, scale));
+  const sphere = Cesium.BoundingSphere.fromPoints(points);
+  viewer.camera.flyToBoundingSphere(sphere, {
+    duration: 0,
+    offset: new Cesium.HeadingPitchRange(
+      Cesium.Math.toRadians(20),
+      Cesium.Math.toRadians(-25),
+      Math.max(sphere.radius * 2.4, 800),
+    ),
+  });
+}
+
+// Light the models from a fixed sun high in the south-west. The real sun at
+// the replay's time could be below the horizon, which would turn them black.
+function fixedSun(viewer, data) {
+  const centre = onGround(data.track[Math.floor(data.track.length / 2)]);
+  const toLocal = Cesium.Transforms.eastNorthUpToFixedFrame(centre);
+  const direction = Cesium.Matrix4.multiplyByPointAsVector(
+    toLocal,
+    new Cesium.Cartesian3(0.4, 0.5, -0.77), // pointing north-east and down
+    new Cesium.Cartesian3(),
+  );
+  viewer.scene.light = new Cesium.DirectionalLight({
+    direction: Cesium.Cartesian3.normalize(direction, direction),
+  });
 }
 
 // Swap the map underneath. If the satellite service cannot be reached, fall
@@ -142,7 +242,7 @@ function setBasemap(viewer, name) {
 }
 
 function makeViewer() {
-  return new Cesium.Viewer("map", {
+  const viewer = new Cesium.Viewer("map", {
     baseLayer: false, // set by setBasemap
     terrainProvider: new Cesium.EllipsoidTerrainProvider(),
     baseLayerPicker: false,
@@ -153,7 +253,16 @@ function makeViewer() {
     fullscreenButton: false,
     infoBox: false,
     selectionIndicator: false,
+    // Draw at the screen's real pixel density, so lines and imagery are sharp
+    // on high-resolution screens, and smooth the edges of lines and models.
+    useBrowserRecommendedResolution: false,
+    msaaSamples: 4,
   });
+  viewer.scene.globe.maximumScreenSpaceError = 1.5; // sharper imagery
+  viewer.creditDisplay.addStaticCredit(
+    new Cesium.Credit("Drone model: AGI, Ed Mackey (CC BY 4.0)"),
+  );
+  return viewer;
 }
 
 function setUpClock(viewer, replay) {
@@ -289,13 +398,21 @@ async function main() {
   setBasemap(viewer, "satellite");
   $("#basemap").addEventListener("change", (event) => setBasemap(viewer, event.target.value));
   setUpClock(viewer, data.replay);
+  fixedSun(viewer, data);
+
   const scale = () => ($("#exaggerate").checked ? HEIGHT_SCALE : 1);
-  draw(viewer, data, scale());
-  viewer.zoomTo(
-    viewer.entities,
-    new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-35), 0),
-  );
-  $("#exaggerate").addEventListener("change", () => draw(viewer, data, scale()));
+  let drone = draw(viewer, data, scale());
+  frameIncident(viewer, data, scale());
+  $("#follow-name").textContent = data.drone.callsign;
+  const follow = () => {
+    viewer.trackedEntity = $("#follow").checked ? drone : undefined;
+    if (!$("#follow").checked) frameIncident(viewer, data, scale());
+  };
+  $("#follow").addEventListener("change", follow);
+  $("#exaggerate").addEventListener("change", () => {
+    drone = draw(viewer, data, scale());
+    follow();
+  });
 
   showEvents(viewer, data);
   showNearby(viewer, data);
