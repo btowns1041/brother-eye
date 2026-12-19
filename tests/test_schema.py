@@ -5,6 +5,7 @@ import re
 import psycopg
 import pytest
 
+from db.create_tables import SCHEMA_FILE
 from ontology.loader import load_ontology
 
 ONTOLOGY = load_ontology()
@@ -142,3 +143,8 @@ def test_audit_log_cannot_be_changed(db, change):
     db.execute("INSERT INTO audit_log (action) VALUES ('test.event')")
     with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
         db.execute(change)
+
+
+def test_schema_can_run_twice(db):
+    # create_tables runs the whole file again to add new tables.
+    db.execute(SCHEMA_FILE.read_text(encoding="utf-8"))

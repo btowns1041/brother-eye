@@ -5,9 +5,9 @@ drones report their positions, some of them faked. A detector flags suspicious
 movement, and an operator approves or rejects each suggestion. Every decision is
 recorded in an audit log.
 
-**Status:** Phase 1. Project setup, the ontology config and the database tables
-are done. The simulator, detector, backend and triage screen are not built yet.
-See the [roadmap](docs/ROADMAP.md).
+**Status:** Phase 1 is done: simulated flights with GPS spoofing, a rule-based
+detector, ranked alerts, approve and reject with operator and viewer roles, and
+an audit log. Phase 2 is next. See the [roadmap](docs/ROADMAP.md).
 
 ## Stack
 
@@ -75,11 +75,43 @@ See the [roadmap](docs/ROADMAP.md).
    python db/check_connection.py
    ```
 
-7. Create the tables:
+7. Create the tables. Run this again after pulling changes that add tables:
 
    ```bash
    python -m db.create_tables
    ```
+
+8. Add yourself as an operator. It asks for a password:
+
+   ```bash
+   python -m backend.create_user --username sam --name "Sam Lee" --role operator
+   ```
+
+   Use `--role viewer` for someone who may look but not decide.
+
+## Run it
+
+1. Simulate 10 flights, 3 of them with faked GPS:
+
+   ```bash
+   python -m simulator.run --flights 10 --attacks 3
+   ```
+
+2. Check the flights and raise alerts:
+
+   ```bash
+   python -m detector.run
+   ```
+
+3. Start the server:
+
+   ```bash
+   uvicorn backend.app:app --reload
+   ```
+
+4. Open <http://127.0.0.1:8000>, sign in, and approve or reject alerts from the
+   triage queue. Every decision appears in the audit log tab. The API's own
+   documentation is at <http://127.0.0.1:8000/docs>.
 
 ## Tests
 

@@ -15,6 +15,18 @@
 - `decisions.alert_id` is UNIQUE, so each alert gets one final decision.
 - Which points were attacked goes in a separate `attack_labels` table. It is not
   in the ontology, and the detector never reads it.
+- `sessions` holds sign-ins as token hashes. Like `users.password_hash`, it is
+  never listed in the ontology.
+
+**Changing the schema:** `python -m db.create_tables` adds new tables and leaves
+existing ones alone. To change a column in an existing table, rebuild the
+development database. This deletes all its data:
+
+```bash
+dropdb brother_eye
+createdb --owner=brother_eye_app brother_eye
+python -m db.create_tables
+```
 
 **Plan ahead:** Phase 3 needs a `commands` table, a telemetry message log and a
 `source` field on positions. Adding them in the first schema avoids a

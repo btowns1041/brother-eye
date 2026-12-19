@@ -13,12 +13,12 @@ can be swapped.
         hardcoding each table
   - [x] Small loader module with tests
   - [x] Postgres tables that match the config
-- [ ] Simulator with GPS spoofing
-- [ ] FastAPI backend
-- [ ] Rule-based detector
-- [ ] Triage queue with approve and reject buttons
-- [ ] Audit log
-- [ ] Operator and viewer roles
+- [x] Simulator with GPS spoofing
+- [x] FastAPI backend
+- [x] Rule-based detector
+- [x] Triage queue with approve and reject buttons
+- [x] Audit log
+- [x] Operator and viewer roles
 
 **Done when:** you can simulate flights, see ranked alerts, approve or reject a
 suggestion, and find every decision in the audit log.

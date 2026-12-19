@@ -1,9 +1,13 @@
 -- Every table in Brother Eye. Names match ontology/ontology.yaml.
 -- Run with:  python -m db.create_tables
+--
+-- Safe to run again: it adds what is missing and leaves existing tables and
+-- data alone. It does not change a table that already exists, so changing a
+-- column means rebuilding the database (see db/README.md).
 
 -- People and drones
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     username      text NOT NULL UNIQUE,
     display_name  text NOT NULL,
@@ -12,7 +16,16 @@ CREATE TABLE users (
     created_at    timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE drones (
+-- One row per signed-in browser. Only a hash of the token is stored, so a copy
+-- of this table cannot be used to sign in. Never listed in the ontology.
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash text PRIMARY KEY,
+    user_id    bigint NOT NULL REFERENCES users (id),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS drones (
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     callsign      text NOT NULL UNIQUE,
     model         text NOT NULL,
@@ -22,7 +35,7 @@ CREATE TABLE drones (
 
 -- Flights and their GPS reports
 
-CREATE TABLE flights (
+CREATE TABLE IF NOT EXISTS flights (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     drone_id   bigint NOT NULL REFERENCES drones (id),
     started_at timestamptz NOT NULL,
@@ -32,9 +45,10 @@ CREATE TABLE flights (
     CHECK (ended_at >= started_at)
 );
 
-CREATE INDEX ON flights (drone_id);
+CREATE INDEX IF NOT EXISTS flights_drone_id_idx
+    ON flights (drone_id);
 
-CREATE TABLE positions (
+CREATE TABLE IF NOT EXISTS positions (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     flight_id   bigint NOT NULL REFERENCES flights (id),
     recorded_at timestamptz NOT NULL,
@@ -49,11 +63,12 @@ CREATE TABLE positions (
 );
 
 -- The detector reads one flight at a time, in time order.
-CREATE INDEX ON positions (flight_id, recorded_at);
+CREATE INDEX IF NOT EXISTS positions_flight_id_recorded_at_idx
+    ON positions (flight_id, recorded_at);
 
 -- Alerts and what people decided
 
-CREATE TABLE alerts (
+CREATE TABLE IF NOT EXISTS alerts (
     id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     flight_id        bigint NOT NULL REFERENCES flights (id),
     alert_type       text NOT NULL CHECK (alert_type IN ('gps_spoofing')),
@@ -68,9 +83,10 @@ CREATE TABLE alerts (
     CHECK (window_end >= window_start)
 );
 
-CREATE INDEX ON alerts (flight_id);
+CREATE INDEX IF NOT EXISTS alerts_flight_id_idx
+    ON alerts (flight_id);
 
-CREATE TABLE decisions (
+CREATE TABLE IF NOT EXISTS decisions (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     alert_id   bigint NOT NULL UNIQUE REFERENCES alerts (id),  -- one final decision
     user_id    bigint NOT NULL REFERENCES users (id),
@@ -79,11 +95,12 @@ CREATE TABLE decisions (
     decided_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX ON decisions (user_id);
+CREATE INDEX IF NOT EXISTS decisions_user_id_idx
+    ON decisions (user_id);
 
 -- Audit log: rows can be added, never changed or removed
 
-CREATE TABLE audit_log (
+CREATE TABLE IF NOT EXISTS audit_log (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now(),
     user_id    bigint REFERENCES users (id),  -- empty when the system acted
@@ -92,28 +109,28 @@ CREATE TABLE audit_log (
     details    jsonb NOT NULL DEFAULT '{}'
 );
 
-CREATE FUNCTION block_audit_log_changes() RETURNS trigger
+CREATE OR REPLACE FUNCTION block_audit_log_changes() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'audit_log is append-only';
 END;
 $$;
 
-CREATE TRIGGER audit_log_append_only
+CREATE OR REPLACE TRIGGER audit_log_append_only
 BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log
 FOR EACH STATEMENT EXECUTE FUNCTION block_audit_log_changes();
 
 -- The answer key: one row per attacked position.
 -- Only the simulator writes this, and only evaluation code reads it.
 
-CREATE TABLE attack_labels (
+CREATE TABLE IF NOT EXISTS attack_labels (
     position_id bigint PRIMARY KEY REFERENCES positions (id),
     attack_type text NOT NULL CHECK (attack_type IN ('gps_spoofing'))
 );
 
 -- Unused until Phase 3
 
-CREATE TABLE commands (
+CREATE TABLE IF NOT EXISTS commands (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     flight_id    bigint NOT NULL REFERENCES flights (id),
     command_type text NOT NULL,
@@ -121,9 +138,10 @@ CREATE TABLE commands (
     issued_at    timestamptz NOT NULL
 );
 
-CREATE INDEX ON commands (flight_id, issued_at);
+CREATE INDEX IF NOT EXISTS commands_flight_id_issued_at_idx
+    ON commands (flight_id, issued_at);
 
-CREATE TABLE telemetry_messages (
+CREATE TABLE IF NOT EXISTS telemetry_messages (
     id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     flight_id       bigint NOT NULL REFERENCES flights (id),
     sequence_number bigint NOT NULL,
@@ -131,4 +149,5 @@ CREATE TABLE telemetry_messages (
     received_at     timestamptz NOT NULL
 );
 
-CREATE INDEX ON telemetry_messages (flight_id, sequence_number);
+CREATE INDEX IF NOT EXISTS telemetry_messages_flight_id_sequence_number_idx
+    ON telemetry_messages (flight_id, sequence_number);
