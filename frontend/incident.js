@@ -1,8 +1,9 @@
 // The incident page: one alert in 3D, replayed over time.
 //
-// The map uses OpenStreetMap imagery and flat terrain, so it needs no Cesium
-// ion account or token. All text from the server is set with textContent,
-// never innerHTML, so it is shown as text and never run as code.
+// The map uses Esri satellite imagery (or OpenStreetMap) and flat terrain, so
+// it needs no Cesium ion account or any other key. Both show their credit line
+// on the map, which their terms require. All text from the server is set with
+// textContent, never innerHTML, so it is shown as text and never run as code.
 
 const COLORS = {
   track: "#4fc3f7",
@@ -11,6 +12,22 @@ const COLORS = {
   nearbyHit: "#ff9800",
 };
 const HEIGHT_SCALE = 5; // drones fly 50-120 m up, which is hard to see over km
+
+// Esri's public World Imagery service. Asked for without a token, so nothing
+// ties the page to an account.
+const ESRI_IMAGERY =
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer";
+
+const BASEMAPS = {
+  satellite: () =>
+    Cesium.ImageryLayer.fromProviderAsync(
+      Cesium.ArcGisMapServerImageryProvider.fromUrl(ESRI_IMAGERY, { enablePickFeatures: false }),
+    ),
+  streets: () =>
+    new Cesium.ImageryLayer(
+      new Cesium.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" }),
+    ),
+};
 
 const $ = (selector) => document.querySelector(selector);
 const token = sessionStorage.getItem("token");
@@ -109,11 +126,24 @@ function draw(viewer, data, scale) {
   }
 }
 
+// Swap the map underneath. If the satellite service cannot be reached, fall
+// back to the street map rather than leaving the globe blank.
+function setBasemap(viewer, name) {
+  viewer.imageryLayers.removeAll();
+  const layer = BASEMAPS[name]();
+  viewer.imageryLayers.add(layer);
+  $("#basemap").value = name;
+  if (name === "satellite") {
+    layer.errorEvent.addEventListener(() => {
+      showMessage("Satellite imagery did not load, so the street map is shown instead.");
+      setBasemap(viewer, "streets");
+    });
+  }
+}
+
 function makeViewer() {
   return new Cesium.Viewer("map", {
-    baseLayer: new Cesium.ImageryLayer(
-      new Cesium.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" }),
-    ),
+    baseLayer: false, // set by setBasemap
     terrainProvider: new Cesium.EllipsoidTerrainProvider(),
     baseLayerPicker: false,
     geocoder: false,
@@ -256,6 +286,8 @@ async function main() {
   showAlert(data, ontology.object_types.Alert);
 
   const viewer = makeViewer();
+  setBasemap(viewer, "satellite");
+  $("#basemap").addEventListener("change", (event) => setBasemap(viewer, event.target.value));
   setUpClock(viewer, data.replay);
   const scale = () => ($("#exaggerate").checked ? HEIGHT_SCALE : 1);
   draw(viewer, data, scale());
