@@ -18,6 +18,18 @@ from db.connection import connect
 MIN_PASSWORD_LENGTH = 8
 
 
+def ask_for_password() -> str | None:
+    """Ask twice without showing it. Return None if it is too short or differs."""
+    password = getpass("Password: ")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        print(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
+        return None
+    if getpass("Same password again: ") != password:
+        print("The passwords did not match.")
+        return None
+    return password
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Add a user.")
     parser.add_argument("--username", required=True)
@@ -25,12 +37,8 @@ def main() -> int:
     parser.add_argument("--role", required=True, choices=["operator", "viewer"])
     args = parser.parse_args()
 
-    password = getpass("Password: ")
-    if len(password) < MIN_PASSWORD_LENGTH:
-        print(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
-        return 1
-    if getpass("Same password again: ") != password:
-        print("The passwords did not match.")
+    password = ask_for_password()
+    if password is None:
         return 1
 
     try:

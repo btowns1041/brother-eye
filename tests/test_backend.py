@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import ONTOLOGY, app, get_db
 from backend.security import hash_password
+from backend.set_password import set_password
 from detector.run import detect
 from simulator.run import simulate
 
@@ -123,3 +124,18 @@ def test_triage_screen_is_served(client):
     response = client.get("/")
     assert response.status_code == 200
     assert "Brother Eye" in response.text
+
+
+def test_changing_a_password_signs_the_user_out(client, db):
+    old_headers = sign_in(client, "olive")
+
+    assert set_password(db, "olive", "new-password-2")
+    assert not set_password(db, "nobody", "new-password-2")
+
+    assert client.get("/api/me", headers=old_headers).status_code == 401
+    old = client.post("/api/login", json={"username": "olive", "password": PASSWORD})
+    assert old.status_code == 401
+    new = client.post("/api/login", json={"username": "olive", "password": "new-password-2"})
+    assert new.status_code == 200
+    action = db.execute("SELECT action FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
+    assert action == ("user.password_changed",)

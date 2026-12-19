@@ -87,7 +87,12 @@ an audit log. Phase 2 is next. See the [roadmap](docs/ROADMAP.md).
    python -m backend.create_user --username sam --name "Sam Lee" --role operator
    ```
 
-   Use `--role viewer` for someone who may look but not decide.
+   Use `--role viewer` for someone who may look but not decide. To change a
+   password later, which also signs that user out everywhere:
+
+   ```bash
+   python -m backend.set_password --username sam
+   ```
 
 ## Run it
 
