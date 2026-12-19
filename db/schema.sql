@@ -128,6 +128,12 @@ CREATE TABLE IF NOT EXISTS attack_labels (
     attack_type text NOT NULL CHECK (attack_type IN ('gps_spoofing'))
 );
 
+-- How the GPS was faked, so evaluation can report each technique separately:
+-- 'jump' moves the position suddenly, 'drift' pulls it away slowly. Added in
+-- Phase 2; existing rows were all jumps. Safe to rerun.
+ALTER TABLE attack_labels ADD COLUMN IF NOT EXISTS technique text NOT NULL
+    DEFAULT 'jump' CHECK (technique IN ('jump', 'drift'));
+
 -- Unused until Phase 3
 
 CREATE TABLE IF NOT EXISTS commands (

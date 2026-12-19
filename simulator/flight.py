@@ -23,6 +23,8 @@ class Point:
     speed_mps: float
     heading_deg: float
     spoofed: bool = False
+    # How it was faked: "jump" or "drift". Saved with the label, for evaluation.
+    technique: str | None = None
 
 
 def move(latitude, longitude, distance_m, heading_deg):
@@ -84,6 +86,36 @@ def spoof(rng: Random, points: list[Point]) -> list[Point]:
             latitude, longitude = move(
                 point.latitude, point.longitude, distance_m, direction_deg
             )
-            point = replace(point, latitude=latitude, longitude=longitude, spoofed=True)
+            point = replace(
+                point, latitude=latitude, longitude=longitude, spoofed=True, technique="jump"
+            )
+        result.append(point)
+    return result
+
+
+def drift(rng: Random, points: list[Point]) -> list[Point]:
+    """Return a copy with the reported position pulled slowly away, then back.
+
+    The fake position moves at most a few metres a second relative to the real
+    one, so no single step looks impossibly fast and the speed rule cannot see
+    it. Only latitude and longitude change: the reported speed and heading come
+    from the drone's flight controller, not GPS, so they stay true. The gap
+    between the two is what a model can learn to notice.
+    """
+    start = rng.randint(40, 120)
+    half = rng.randint(45, 75)  # seconds pulling away, then as many coming back
+    rate_mps = rng.uniform(3, 5)
+    direction_deg = rng.uniform(0, 360)
+
+    result = []
+    for index, point in enumerate(points):
+        step = index - start
+        if 0 <= step < 2 * half:
+            # rate, 2 x rate, ... up to half x rate, then back down to rate.
+            distance_m = rate_mps * min(step + 1, 2 * half - step)
+            latitude, longitude = move(point.latitude, point.longitude, distance_m, direction_deg)
+            point = replace(
+                point, latitude=latitude, longitude=longitude, spoofed=True, technique="drift"
+            )
         result.append(point)
     return result
