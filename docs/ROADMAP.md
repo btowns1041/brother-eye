@@ -25,7 +25,7 @@ suggestion, and find every decision in the audit log.
 
 ## Phase 2: Incident view and intelligence
 
-- [ ] Incident page: Leaflet map, timeline, nearby drones hit in the same time window
+- [ ] Incident page: CesiumJS 3D map with replay timeline, nearby drones hit in the same time window
 - [ ] Isolation Forest compared with the rules on precision, recall and false alarm rate
 - [ ] LLM agent with three tools (look up a drone, fetch past alerts, propose an
       action) that only suggests and never executes

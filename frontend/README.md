@@ -10,5 +10,5 @@ permission check. Anyone can edit what runs in their browser.
 
 **By phase**
 - Phase 1: triage queue with approve and reject buttons, audit log view
-- Phase 2: incident page with a Leaflet map and timeline
+- Phase 2: incident page with a CesiumJS 3D map and replay timeline
 - Phase 3: link graph with Cytoscape.js
