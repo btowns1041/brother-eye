@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brother Eye</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Brother Eye</h1>
+    <div id="who" hidden>
+      <span id="user-name"></span>
+      <span id="user-role" class="badge"></span>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <p id="message" role="alert" hidden></p>
+
+  <main>
+    <form id="login" hidden>
+      <h2>Sign in</h2>
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit">Sign in</button>
+    </form>
+
+    <section id="app" hidden>
+      <nav>
+        <button type="button" class="tab" data-tab="queue" aria-pressed="true">Triage queue</button>
+        <button type="button" class="tab" data-tab="audit" aria-pressed="false">Audit log</button>
+      </nav>
+
+      <div id="queue-tab">
+        <div class="toolbar">
+          <label>Show <select id="status-filter"></select></label>
+          <button id="refresh" type="button">Refresh</button>
+          <span id="view-only" hidden>View only: viewers cannot approve or reject.</span>
+        </div>
+        <p class="hint">Highest score first. Approving records your decision. Nothing
+          is carried out automatically.</p>
+        <table id="queue"></table>
+      </div>
+
+      <div id="audit-tab" hidden>
+        <p class="hint">Every alert raised and every decision, newest first. Entries
+          cannot be changed or deleted.</p>
+        <table id="audit"></table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
