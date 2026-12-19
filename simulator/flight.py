@@ -40,18 +40,75 @@ def move(latitude, longitude, distance_m, heading_deg):
     )
 
 
+# How a survey or patrol drone flies: straight legs between waypoints, turning
+# at a limited rate, so corners are rounded rather than sharp.
+LEG_METERS = (400, 900)
+TURN_RATE_DEG_PER_S = 20
+CLIMB_RATE_MPS = 1.5
+# Waypoints past this distance from the base point steer the drone back, so
+# the fleet stays in one area and drones pass near each other.
+AREA_RADIUS_M = 2500
+
+
+def offset_m(from_lat, from_lon, to_lat, to_lon):
+    """North and east metres from one point to another (fine over a few km)."""
+    north = (to_lat - from_lat) * METERS_PER_DEGREE
+    east = (to_lon - from_lon) * METERS_PER_DEGREE * math.cos(math.radians(from_lat))
+    return north, east
+
+
+def bearing_deg(from_lat, from_lon, to_lat, to_lon):
+    """Compass direction from one point to another, clockwise from north."""
+    north, east = offset_m(from_lat, from_lon, to_lat, to_lon)
+    return math.degrees(math.atan2(east, north)) % 360
+
+
+def next_waypoint(rng, latitude, longitude, heading_deg):
+    """Where the next straight leg ends, and the altitude to fly it at."""
+    north, east = offset_m(BASE_LATITUDE, BASE_LONGITUDE, latitude, longitude)
+    if math.hypot(north, east) > AREA_RADIUS_M:
+        # Head back towards the middle of the area, give or take.
+        home = bearing_deg(latitude, longitude, BASE_LATITUDE, BASE_LONGITUDE)
+        direction = home + rng.uniform(-45, 45)
+    else:
+        direction = heading_deg + rng.choice([-1, 1]) * rng.uniform(30, 120)
+    waypoint = move(latitude, longitude, rng.uniform(*LEG_METERS), direction % 360)
+    return waypoint, rng.uniform(50, 120)
+
+
 def fly(rng: Random, started_at: datetime) -> list[Point]:
-    """Return a normal flight with one GPS report per second."""
+    """Return a normal flight with one GPS report per second.
+
+    The drone flies straight to a waypoint, turns towards the next one at no
+    more than TURN_RATE_DEG_PER_S, and climbs or descends gently between legs.
+    Small gusts nudge its heading and speed.
+    """
     latitude = BASE_LATITUDE + rng.uniform(-0.02, 0.02)
     longitude = BASE_LONGITUDE + rng.uniform(-0.02, 0.02)
     altitude_m = rng.uniform(50, 120)
-    speed_mps = rng.uniform(8, 15)
+    cruise_mps = rng.uniform(8, 15)
+    speed_mps = cruise_mps
     heading_deg = rng.uniform(0, 360)
+    (target_lat, target_lon), target_alt = next_waypoint(rng, latitude, longitude, heading_deg)
 
     points = []
     for second in range(FLIGHT_SECONDS):
-        heading_deg = (heading_deg + rng.gauss(0, 3)) % 360
-        speed_mps = min(max(speed_mps + rng.gauss(0, 0.3), 5), 18)
+        north, east = offset_m(latitude, longitude, target_lat, target_lon)
+        if math.hypot(north, east) < 2 * speed_mps:
+            (target_lat, target_lon), target_alt = next_waypoint(
+                rng, latitude, longitude, heading_deg
+            )
+
+        # Turn towards the waypoint, but only so fast: -180 to 180 degrees.
+        wanted = bearing_deg(latitude, longitude, target_lat, target_lon)
+        turn = (wanted - heading_deg + 540) % 360 - 180
+        turn = max(-TURN_RATE_DEG_PER_S, min(TURN_RATE_DEG_PER_S, turn))
+        heading_deg = (heading_deg + turn + rng.gauss(0, 0.5)) % 360
+        # Slow down a little in a turn, then get back to cruise speed.
+        target_speed = cruise_mps * (1 - 0.3 * abs(turn) / TURN_RATE_DEG_PER_S)
+        speed_mps += max(-1.0, min(1.0, target_speed - speed_mps)) + rng.gauss(0, 0.1)
+        speed_mps = min(max(speed_mps, 5), 18)
+        altitude_m += max(-CLIMB_RATE_MPS, min(CLIMB_RATE_MPS, target_alt - altitude_m))
         latitude, longitude = move(latitude, longitude, speed_mps, heading_deg)
 
         # Real GPS is always slightly wrong, so report a spot about 1 m away.
@@ -65,7 +122,7 @@ def fly(rng: Random, started_at: datetime) -> list[Point]:
                 received_at=recorded_at + timedelta(milliseconds=rng.uniform(50, 200)),
                 latitude=seen_latitude,
                 longitude=seen_longitude,
-                altitude_m=altitude_m,
+                altitude_m=round(altitude_m, 1),
                 speed_mps=speed_mps,
                 heading_deg=heading_deg,
             )

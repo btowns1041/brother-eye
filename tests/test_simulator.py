@@ -3,7 +3,18 @@ from datetime import datetime, timezone
 from random import Random
 
 from detector.rules import Report, find_jumps
-from simulator.flight import FLIGHT_SECONDS, METERS_PER_DEGREE, drift, fly, spoof
+from simulator.flight import (
+    BASE_LATITUDE,
+    BASE_LONGITUDE,
+    CLIMB_RATE_MPS,
+    FLIGHT_SECONDS,
+    METERS_PER_DEGREE,
+    TURN_RATE_DEG_PER_S,
+    drift,
+    fly,
+    offset_m,
+    spoof,
+)
 from simulator.run import DRONE_MAX_SPEED_MPS, simulate
 
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -27,6 +38,38 @@ def test_normal_flights_never_look_impossible():
         fastest = max(distance_m(a, b) for a, b in zip(points, points[1:]))
         assert fastest < DRONE_MAX_SPEED_MPS * 1.5
         assert not any(point.spoofed for point in points)
+
+
+
+def heading_changes(points):
+    """How far the reported heading turned each second, -180 to 180 degrees."""
+    return [(b.heading_deg - a.heading_deg + 540) % 360 - 180 for a, b in zip(points, points[1:])]
+
+
+def test_flights_fly_mostly_straight_legs():
+    for seed in range(50):
+        turns = [abs(turn) for turn in heading_changes(fly(Random(seed), START))]
+        # Most seconds are spent on a straight leg, not turning.
+        assert sum(turn < 2 for turn in turns) / len(turns) > 0.7
+        # And there are some real turns between legs.
+        assert max(turns) > 10
+
+
+def test_turns_and_climbs_are_gentle():
+    for seed in range(50):
+        points = fly(Random(seed), START)
+        # A gust adds about half a degree, so allow a little over the limit.
+        assert max(abs(turn) for turn in heading_changes(points)) < TURN_RATE_DEG_PER_S + 3
+        climbs = [abs(b.altitude_m - a.altitude_m) for a, b in zip(points, points[1:])]
+        assert max(climbs) <= CLIMB_RATE_MPS + 0.1
+        assert all(40 <= point.altitude_m <= 130 for point in points)
+
+
+def test_drones_stay_in_the_area():
+    for seed in range(50):
+        for point in fly(Random(seed), START):
+            north, east = offset_m(BASE_LATITUDE, BASE_LONGITUDE, point.latitude, point.longitude)
+            assert math.hypot(north, east) < 5000
 
 
 def test_spoofing_moves_only_the_labelled_points():
