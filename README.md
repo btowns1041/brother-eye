@@ -109,6 +109,9 @@ an audit log. Phase 2 is next. See the [roadmap](docs/ROADMAP.md).
    uvicorn backend.app:app --reload
    ```
 
+   If port 8000 is taken (Docker often uses it), add `--port 8001` and use that
+   port in the addresses below.
+
 4. Open <http://127.0.0.1:8000>, sign in, and approve or reject alerts from the
    triage queue. Every decision appears in the audit log tab. The API's own
    documentation is at <http://127.0.0.1:8000/docs>.
