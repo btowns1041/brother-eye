@@ -91,3 +91,59 @@ td.number { text-align: right; font-variant-numeric: tabular-nums; }
 td.actions { white-space: nowrap; }
 td.actions button + button { margin-left: 0.4rem; }
 td.empty { color: var(--muted); text-align: center; }
+
+/* Incident page */
+
+.header-link { color: #fff; }
+.incident-page main { max-width: 1500px; }
+#title { margin-top: 0; }
+
+.incident-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .incident-layout { grid-template-columns: 1fr; }
+}
+
+#map {
+  height: 70vh;
+  min-height: 420px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.map-controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 0.6rem 0; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; padding: 0; margin: 0; list-style: none; font-size: 0.9rem; }
+.swatch { display: inline-block; width: 1.4rem; height: 0.35rem; border-radius: 2px; vertical-align: middle; }
+.swatch.track { background: #4fc3f7; }
+.swatch.window { background: #ff5252; }
+.swatch.nearby { background: #ffd54f; }
+.swatch.nearby-hit { background: #ff9800; }
+
+aside section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+aside h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+aside .hint { margin: 0 0 0.5rem; font-size: 0.85rem; }
+
+#alert-details { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.9rem; margin: 0; }
+#alert-details dt { color: var(--muted); }
+#alert-details dd { margin: 0; }
+
+#events { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 0.25rem; }
+button.event {
+  width: 100%;
+  text-align: left;
+  padding: 0.3rem 0.5rem;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}
+#nearby button.event { width: auto; }

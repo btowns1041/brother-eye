@@ -26,10 +26,12 @@ def load(tmp_path):
     return _load
 
 
-def test_active_types_are_the_phase_1_types():
+def test_active_types_are_the_built_types():
     ontology = load_ontology()
     assert set(ontology.active_objects) == {"Drone", "Flight", "Position", "Alert", "Operator"}
-    assert set(ontology.active_links) == {"flew", "recorded", "triggered", "decided"}
+    assert set(ontology.active_links) == {
+        "flew", "recorded", "triggered", "decided", "affected_nearby"
+    }
 
 
 def test_planned_types_are_loaded_but_not_active():

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Incident · Brother Eye</title>
+  <!-- Pinned version with integrity hashes: the browser refuses the files if
+       the CDN ever serves anything different. -->
+  <link rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css"
+    integrity="sha384-ghEeMdcWWzRv/BPeUcX835vcKDGrxvROXisl/Btpv3GeekBUXTSPVcFJpI1Tcrgp"
+    crossorigin="anonymous">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"
+    integrity="sha384-NjnfFmgGsZtIySUfjWCAj8vyIDsmBcVTfQir26MMRe9pYb7nAJQbnclZdJ0QaMSp"
+    crossorigin="anonymous" defer></script>
+  <script src="incident.js" defer></script>
+</head>
+<body class="incident-page">
+  <header>
+    <h1>Brother Eye</h1>
+    <a href="/" class="header-link">Back to triage queue</a>
+  </header>
+
+  <p id="message" role="alert" hidden></p>
+
+  <main>
+    <h2 id="title">Incident</h2>
+    <div class="incident-layout">
+      <div>
+        <div id="map"></div>
+        <div class="map-controls">
+          <label><input type="checkbox" id="exaggerate" checked> Show heights ×5</label>
+          <span class="hint">Untick for true scale. Drag to pan, right-drag to zoom,
+            Ctrl-drag to tilt.</span>
+        </div>
+        <ul class="legend">
+          <li><span class="swatch track"></span> This drone's reported track</li>
+          <li><span class="swatch window"></span> Alert window (reported positions look faked)</li>
+          <li><span class="swatch nearby"></span> Nearby drone</li>
+          <li><span class="swatch nearby-hit"></span> Nearby drone with its own alert</li>
+        </ul>
+      </div>
+
+      <aside>
+        <section>
+          <h3>Alert</h3>
+          <dl id="alert-details"></dl>
+        </section>
+        <section>
+          <h3>Timeline</h3>
+          <p class="hint">Click a moment to jump the replay there.</p>
+          <ol id="events"></ol>
+        </section>
+        <section>
+          <h3>Drones nearby</h3>
+          <p class="hint">Within 1 km during the replay. "Own alert" comes from the
+            detector, so it can be wrong too.</p>
+          <table id="nearby"></table>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

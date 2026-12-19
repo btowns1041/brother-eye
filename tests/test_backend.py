@@ -139,3 +139,22 @@ def test_changing_a_password_signs_the_user_out(client, db):
     assert new.status_code == 200
     action = db.execute("SELECT action FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
     assert action == ("user.password_changed",)
+
+
+def test_viewer_can_open_an_incident(client):
+    headers = sign_in(client, "victor")
+    alert_id = pending_alert_id(client, headers)
+    response = client.get(f"/api/alerts/{alert_id}/incident", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["alert"]["id"] == alert_id
+    assert set(body["alert"]) == set(ONTOLOGY.object_types["Alert"].properties)
+    assert any(point["in_window"] for point in body["track"])
+    flight_id = body["flight"]["id"]
+    assert all(item["flight_id"] != flight_id for item in body["nearby"])
+
+
+def test_incident_needs_sign_in_and_a_real_alert(client):
+    assert client.get("/api/alerts/1/incident").status_code == 401
+    headers = sign_in(client, "victor")
+    assert client.get("/api/alerts/999999/incident", headers=headers).status_code == 404

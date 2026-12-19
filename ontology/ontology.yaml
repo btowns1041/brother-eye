@@ -164,9 +164,10 @@ link_types:
     cardinality: one_to_many
     foreign_key: { table: telemetry_messages, column: flight_id }
 
+  # Worked out by backend/incident.py: other drones within 1 km of the alert's
+  # flight, from a minute before its window to a minute after.
   affected_nearby:
     label: affected nearby
-    status: planned
     from: Alert
     to: Drone
     cardinality: many_to_many

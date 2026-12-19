@@ -19,6 +19,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from backend.incident import load_incident
 from backend.security import hash_password, hash_token, new_token, verify_password
 from db.connection import connect
 from ontology.loader import load_ontology
@@ -183,6 +184,22 @@ def list_objects(
     except psycopg.DataError as error:
         raise HTTPException(400, f"Bad filter value: {error}") from error
     return [dict(zip(columns, row)) for row in rows]
+
+
+@app.get("/api/alerts/{alert_id}/incident")
+def incident(
+    alert_id: int,
+    user: User = Depends(current_user),
+    conn: psycopg.Connection = Depends(get_db),
+):
+    """The alert, its flight's track and the drones near it, for the incident page.
+
+    Viewers may look too: nothing here changes anything.
+    """
+    result = load_incident(conn, ONTOLOGY, alert_id)
+    if result is None:
+        raise HTTPException(404, "No such alert.")
+    return result
 
 
 @app.post("/api/alerts/{alert_id}/decision")

@@ -78,7 +78,7 @@ async function loadQueue() {
   const canDecide = state.user.role === "operator";
   const table = $("#queue");
 
-  const labels = ["#", ...QUEUE_COLUMNS.map((name) => properties[name].label)];
+  const labels = ["#", ...QUEUE_COLUMNS.map((name) => properties[name].label), "Incident"];
   if (canDecide) labels.push("Decision");
   table.replaceChildren(header(labels));
 
@@ -93,6 +93,12 @@ async function loadQueue() {
       const numeric = ["float", "integer"].includes(property.type);
       row.append(cell(formatValue(alert[name], property), numeric ? "number" : ""));
     }
+    const link = document.createElement("a");
+    link.href = `incident.html?alert=${encodeURIComponent(alert.id)}`;
+    link.textContent = "View in 3D";
+    const incidentCell = cell("");
+    incidentCell.append(link);
+    row.append(incidentCell);
     if (canDecide) {
       const td = cell("", "actions");
       if (alert.status === "pending") {
