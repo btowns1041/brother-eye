@@ -8,6 +8,7 @@ the operator role. These checks run here on the server, because anyone can
 change the code that runs in their own browser.
 """
 
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -19,6 +20,9 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from agent.agent import AgentUnavailable, model_name, suggest
+from agent.tools import DatabaseStore
+from backend.graph import expand, recent_alerts
 from backend.incident import load_incident
 from backend.security import hash_password, hash_token, new_token, verify_password
 from db.connection import connect
@@ -199,6 +203,8 @@ def incident(
     result = load_incident(conn, ONTOLOGY, alert_id)
     if result is None:
         raise HTTPException(404, "No such alert.")
+    # The same facts the AI agent sees, so an operator can check its reasoning.
+    result["evidence"] = DatabaseStore(conn, alert_id).fetch_evidence(alert_id)
     return result
 
 
@@ -238,6 +244,84 @@ def decide(
             (user.id, f"alert.{body.decision}", alert_id, Jsonb({"reason": body.reason})),
         )
     return {"alert_id": alert_id, "decision": body.decision}
+
+
+@app.post("/api/alerts/{alert_id}/suggest")
+def ask_agent(
+    alert_id: int,
+    user: User = Depends(operator_only),
+    conn: psycopg.Connection = Depends(get_db),
+):
+    """Ask the AI agent about an alert, and save what it suggests.
+
+    Its suggestions go in the proposals table and the audit log. The alert's
+    status does not change: that still takes an operator's decision.
+    """
+    row = conn.execute(
+        "SELECT a.id, d.callsign, a.alert_type, a.score, a.reason, a.raised_by, a.status"
+        " FROM alerts a JOIN flights f ON f.id = a.flight_id"
+        " JOIN drones d ON d.id = f.drone_id WHERE a.id = %s",
+        (alert_id,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such alert.")
+    if row[6] != "pending":
+        raise HTTPException(409, f"This alert was already {row[6]}.")
+    keys = ["alert_id", "drone", "alert_type", "score", "reason", "raised_by"]
+    try:
+        result = suggest(dict(zip(keys, row)), DatabaseStore(conn, alert_id))
+    except AgentUnavailable as error:
+        raise HTTPException(503, str(error)) from error
+
+    with conn.transaction():
+        for proposal in result.proposals:
+            conn.execute(
+                "INSERT INTO proposals (alert_id, action, reason, model) VALUES (%s, %s, %s, %s)",
+                (alert_id, proposal["action"], proposal["reason"], model_name()),
+            )
+        conn.execute(
+            "INSERT INTO audit_log (user_id, action, alert_id, details)"
+            " VALUES (%s, 'agent.asked', %s, %s)",
+            (
+                user.id,
+                alert_id,
+                Jsonb(
+                    {
+                        "model": model_name(),
+                        "tools_used": result.tools_used,
+                        "suggested": [proposal["action"] for proposal in result.proposals],
+                    }
+                ),
+            ),
+        )
+    return {"alert_id": alert_id, "proposals": result.proposals}
+
+
+@app.get("/api/graph")
+def graph(
+    since: datetime | None = None,
+    until: datetime | None = None,
+    user: User = Depends(current_user),
+    conn: psycopg.Connection = Depends(get_db),
+):
+    """Alerts in a stretch of time, with the flights, drones and people behind them."""
+    return recent_alerts(conn, ONTOLOGY, since, until)
+
+
+@app.get("/api/graph/{type_name}/{key}")
+def graph_neighbours(
+    type_name: str,
+    key: int,
+    user: User = Depends(current_user),
+    conn: psycopg.Connection = Depends(get_db),
+):
+    """One object and everything linked to it, for click to expand."""
+    if type_name not in ONTOLOGY.active_objects:
+        raise HTTPException(404, f"Unknown object type '{type_name}'.")
+    result = expand(conn, ONTOLOGY, type_name, key)
+    if result is None:
+        raise HTTPException(404, "No such object.")
+    return result
 
 
 @app.get("/api/audit")

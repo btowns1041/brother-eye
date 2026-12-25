@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Link graph · Brother Eye</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Pinned version with an integrity hash, as on the incident page. -->
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.35.1/dist/cytoscape.min.js"
+    integrity="sha384-pT6fKPailJifTmIa6GL1xAvPlHg4V4qSyBkIqkm+5COPhcCegbxvDjXt81Pgm3uU"
+    crossorigin="anonymous" defer></script>
+  <script src="graph.js" defer></script>
+</head>
+<body class="incident-page">
+  <header>
+    <h1>Brother Eye</h1>
+    <a href="/" class="header-link">Back to triage queue</a>
+  </header>
+
+  <p id="message" role="alert" hidden></p>
+
+  <main>
+    <h2 id="title">Link graph</h2>
+    <form id="filter" class="map-controls">
+      <label>From <input type="datetime-local" name="since"></label>
+      <label>To <input type="datetime-local" name="until"></label>
+      <button type="submit">Show</button>
+      <button type="button" id="clear">Show everything</button>
+      <button type="button" id="fit">Fit to screen</button>
+      <span id="count" class="hint"></span>
+    </form>
+    <div class="incident-layout">
+      <div>
+        <div id="graph"></div>
+        <ul id="legend" class="legend"></ul>
+      </div>
+      <aside>
+        <section>
+          <h3 id="selected-title">Nothing selected</h3>
+          <p class="hint" id="selected-hint">Click a node to see its details and pull in
+            everything linked to it.</p>
+          <dl id="selected" class="details"></dl>
+          <p><a id="open-incident" hidden>Open this incident in 3D</a></p>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

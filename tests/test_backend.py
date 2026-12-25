@@ -76,7 +76,7 @@ def test_objects_show_only_ontology_properties(client):
 
 def test_unknown_or_planned_types_are_refused(client):
     headers = sign_in(client, "olive")
-    for name in ["AttackLabel", "attack_labels", "Command"]:
+    for name in ["AttackLabel", "attack_labels", "attack_windows"]:
         assert client.get(f"/api/objects/{name}", headers=headers).status_code == 404
     response = client.get("/api/objects/Alert?sort=password_hash", headers=headers)
     assert response.status_code == 400
@@ -158,3 +158,72 @@ def test_incident_needs_sign_in_and_a_real_alert(client):
     assert client.get("/api/alerts/1/incident").status_code == 401
     headers = sign_in(client, "victor")
     assert client.get("/api/alerts/999999/incident", headers=headers).status_code == 404
+
+
+def test_agent_suggests_but_never_decides(client, db, monkeypatch):
+    from agent.agent import Result
+
+    found = Result([{"action": "ignore_gps", "reason": "It jumped."}], ["fetch_evidence"])
+    monkeypatch.setattr("backend.app.suggest", lambda alert, store: found)
+    viewer, operator = sign_in(client, "victor"), sign_in(client, "olive")
+    alert_id = pending_alert_id(client, operator)
+
+    url = f"/api/alerts/{alert_id}/suggest"
+    assert client.post(url, headers=viewer).status_code == 403
+    assert client.post(url, headers=operator).status_code == 200
+
+    saved = client.get(f"/api/objects/Proposal?alert_id={alert_id}", headers=viewer).json()
+    assert [p["action"] for p in saved] == ["ignore_gps"]
+    status = db.execute("SELECT status FROM alerts WHERE id = %s", (alert_id,)).fetchone()
+    assert status == ("pending",)
+    assert db.execute("SELECT count(*) FROM decisions").fetchone() == (0,)
+    newest = client.get("/api/audit", headers=viewer).json()[0]
+    assert (newest["action"], newest["user"]) == ("agent.asked", "Olive")
+
+
+def test_agent_being_offline_is_a_clear_error(client, monkeypatch):
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")
+    headers = sign_in(client, "olive")
+    response = client.post(
+        f"/api/alerts/{pending_alert_id(client, headers)}/suggest", headers=headers
+    )
+    assert response.status_code == 503
+    assert "Ollama" in response.json()["detail"]
+
+
+def test_graph_starts_from_alerts_and_filters_by_time(client):
+    assert client.get("/api/graph").status_code == 401
+    headers = sign_in(client, "victor")
+    graph = client.get("/api/graph", headers=headers).json()
+    kinds = [node["type"] for node in graph["nodes"]]
+    assert kinds.count("Alert") == 3
+    assert {"Drone", "Flight"} <= set(kinds)
+    ids = {node["id"] for node in graph["nodes"]}
+    assert all(e["source"] in ids and e["target"] in ids for e in graph["edges"])
+
+    empty = client.get("/api/graph?until=2001-01-01T00:00:00Z", headers=headers).json()
+    assert empty == {"nodes": [], "edges": []}
+
+
+def test_graph_expands_an_alert_and_shows_the_decision(client):
+    headers = sign_in(client, "olive")
+    alert_id = pending_alert_id(client, headers)
+    client.post(
+        f"/api/alerts/{alert_id}/decision", json={"decision": "approved"}, headers=headers
+    )
+    graph = client.get(f"/api/graph/Alert/{alert_id}", headers=headers).json()
+    labels = {edge["type"]: edge["label"] for edge in graph["edges"]}
+    assert labels["triggered"] == "triggered"
+    assert labels["decided"] == "approved"
+    assert not any("password" in key for n in graph["nodes"] for key in n["properties"])
+
+
+def test_graph_expands_every_type_and_refuses_unknown_ones(client):
+    headers = sign_in(client, "victor")
+    for name in ["Drone", "Flight", "Command", "Operator"]:
+        key = client.get(f"/api/objects/{name}", headers=headers).json()[0]["id"]
+        graph = client.get(f"/api/graph/{name}/{key}", headers=headers).json()
+        assert graph["nodes"][0]["id"] == f"{name}:{key}"
+        assert not {"Position", "TelemetryMessage"} & {n["type"] for n in graph["nodes"]}
+    assert client.get("/api/graph/users/1", headers=headers).status_code == 404
+    assert client.get("/api/graph/Drone/999999", headers=headers).status_code == 404

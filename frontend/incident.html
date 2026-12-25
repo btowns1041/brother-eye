@@ -44,7 +44,7 @@
         <ul class="legend">
           <li><span class="swatch track"></span> This drone's reported track
             (shadow on the ground below)</li>
-          <li><span class="swatch window"></span> Alert window (reported positions look faked)</li>
+          <li><span class="swatch window"></span> During the alert</li>
           <li><span class="swatch nearby"></span> Nearby drone</li>
           <li><span class="swatch nearby-hit"></span> Nearby drone with its own alert</li>
         </ul>
@@ -54,6 +54,17 @@
         <section>
           <h3>Alert</h3>
           <dl id="alert-details"></dl>
+        </section>
+        <section>
+          <h3>Evidence</h3>
+          <dl id="evidence"></dl>
+        </section>
+        <section>
+          <h3>AI suggestions</h3>
+          <p class="hint">Written by an AI model, which can be wrong. It only suggests:
+            approve or reject the alert yourself in the triage queue.</p>
+          <ul id="proposals"></ul>
+          <button type="button" id="ask-agent" hidden>Ask the AI agent</button>
         </section>
         <section>
           <h3>Timeline</h3>

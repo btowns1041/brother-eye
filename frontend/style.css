@@ -72,7 +72,7 @@ button.reject { background: var(--reject); border-color: var(--reject); color: #
 #login label { display: grid; gap: 0.25rem; }
 #login input { font: inherit; padding: 0.4rem; }
 
-nav { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+nav { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
 .tab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 .toolbar { display: flex; align-items: center; gap: 1rem; }
@@ -108,7 +108,7 @@ td.empty { color: var(--muted); text-align: center; }
   .incident-layout { grid-template-columns: 1fr; }
 }
 
-#map {
+#map, #graph {
   height: 70vh;
   min-height: 420px;
   border: 1px solid var(--line);
@@ -134,9 +134,10 @@ aside section {
 aside h3 { margin: 0 0 0.5rem; font-size: 1rem; }
 aside .hint { margin: 0 0 0.5rem; font-size: 0.85rem; }
 
-#alert-details { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.9rem; margin: 0; }
-#alert-details dt { color: var(--muted); }
-#alert-details dd { margin: 0; }
+#alert-details, #evidence, .details { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.9rem; margin: 0; }
+#alert-details dt, #evidence dt, .details dt { color: var(--muted); }
+#alert-details dd, #evidence dd, .details dd { overflow-wrap: anywhere; }
+#alert-details dd, #evidence dd, .details dd { margin: 0; }
 
 #events { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 0.25rem; }
 button.event {
@@ -147,3 +148,20 @@ button.event {
   white-space: pre-wrap;
 }
 #nearby button.event { width: auto; }
+
+#proposals { margin: 0 0 0.6rem; padding: 0; list-style: none; display: grid; gap: 0.5rem; }
+#proposals strong { text-transform: capitalize; }
+#proposals strong::after { content: ":"; }
+
+/* Link graph */
+
+a.tab {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+#graph { background: var(--panel); }
+#legend .dot { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; margin-right: 0.35rem; vertical-align: -0.1rem; }

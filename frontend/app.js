@@ -3,7 +3,7 @@
 // every request, because anyone can change this file in their browser.
 
 const QUEUE_COLUMNS = [
-  "score", "flight_id", "reason", "suggested_action", "window_start", "window_end", "status",
+  "score", "alert_type", "flight_id", "reason", "raised_by", "window_start", "status",
 ];
 
 const state = {
@@ -66,6 +66,7 @@ function formatValue(value, property) {
   if (value === null || value === undefined) return "";
   if (property.type === "timestamp") return new Date(value).toLocaleString();
   if (property.type === "float") return Number(value).toFixed(2);
+  if (property.type === "enum") return String(value).replaceAll("_", " ");
   return String(value);
 }
 

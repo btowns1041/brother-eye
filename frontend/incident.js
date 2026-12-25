@@ -42,8 +42,11 @@ function showMessage(text) {
   $("#message").hidden = !text;
 }
 
-async function api(path) {
-  const response = await fetch(path, { headers: { Authorization: `Bearer ${token}` } });
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { Authorization: `Bearer ${token}` },
+  });
   if (response.status === 401) throw new Error("Your session has ended. Sign in on the triage screen.");
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -286,16 +289,22 @@ function showAlert(data, alertType) {
   list.replaceChildren();
   const rows = [
     ["Drone", data.drone.callsign],
-    ...["score", "reason", "suggested_action", "status", "window_start", "window_end"].map(
+    ...["score", "alert_type", "raised_by", "reason", "suggested_action", "status", "window_start", "window_end"].map(
       (name) => {
         const property = alertType.properties[name];
         let value = data.alert[name];
         if (property.type === "timestamp") value = new Date(value).toLocaleString();
         if (property.type === "float") value = Number(value).toFixed(2);
+        if (property.type === "enum") value = value.replaceAll("_", " ");
         return [property.label, String(value)];
       },
     ),
   ];
+  fillList(list, rows);
+}
+
+function fillList(list, rows) {
+  list.replaceChildren();
   for (const [label, value] of rows) {
     const dt = document.createElement("dt");
     dt.textContent = label;
@@ -305,11 +314,71 @@ function showAlert(data, alertType) {
   }
 }
 
+function showEvidence(evidence) {
+  const link = evidence.radio_link;
+  const rows = link.note
+    ? [["Radio link", link.note]]
+    : [
+        ["Reports lost", `${link.reports_lost_percent}%`],
+        ["Longest silence", `${link.longest_silence_s} s`],
+        ["Average delay", `${link.average_delay_s} s`],
+      ];
+  const commands = evidence.commands.map(
+    (item) => `${item.command.replaceAll("_", " ")} (${item.source})`,
+  );
+  rows.push(["Commands", commands.join(", ") || "None"]);
+  const others = evidence.other_alerts_at_the_same_time;
+  if (others.length) {
+    rows.push(["Also happening", others.map((o) => o.alert_type.replaceAll("_", " ")).join(", ")]);
+  }
+  fillList($("#evidence"), rows);
+}
+
+async function showProposals(alert) {
+  const proposals = await api(
+    `/api/objects/Proposal?alert_id=${encodeURIComponent(alert.id)}&sort=id&descending=true`,
+  );
+  $("#proposals").replaceChildren(
+    ...proposals.map((proposal) => {
+      const item = document.createElement("li");
+      const action = document.createElement("strong");
+      action.textContent = proposal.action.replaceAll("_", " ");
+      item.append(action, ` ${proposal.reason}`);
+      return item;
+    }),
+  );
+}
+
+function setUpAgent(alert, user) {
+  const button = $("#ask-agent");
+  // Only for convenience: the server checks the role as well.
+  button.hidden = user.role !== "operator" || alert.status !== "pending";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    button.textContent = "Reading the evidence…";
+    try {
+      const { proposals } = await api(`/api/alerts/${alert.id}/suggest`, { method: "POST" });
+      showMessage(proposals.length ? "" : "The AI agent had nothing to suggest.");
+      await showProposals(alert);
+    } catch (error) {
+      showMessage(error.message);
+    }
+    button.disabled = false;
+    button.textContent = "Ask the AI agent again";
+  });
+}
+
+const WINDOW_OPENS = {
+  gps_spoofing: "Alert starts: GPS stops matching the drone",
+  jamming: "Alert starts: radio link trouble",
+  command_attack: "Alert starts: suspicious command",
+};
+
 function showEvents(viewer, data) {
   const events = [
     { at: data.replay.start, text: "Replay starts" },
-    { at: data.alert.window_start, text: "Alert window opens: reported position jumps" },
-    { at: data.alert.window_end, text: "Alert window closes" },
+    { at: data.alert.window_start, text: WINDOW_OPENS[data.alert.alert_type] },
+    { at: data.alert.window_end, text: "Alert ends" },
     { at: data.replay.end, text: "Replay ends" },
     ...data.nearby.map((other) => ({
       at: other.closest_at,
@@ -386,13 +455,17 @@ async function main() {
     showMessage("No alert chosen. Open an incident from the triage queue.");
     return;
   }
-  const [data, ontology] = await Promise.all([
+  const [data, ontology, user] = await Promise.all([
     api(`/api/alerts/${encodeURIComponent(alertId)}/incident`),
     api("/api/ontology"),
+    api("/api/me"),
   ]);
 
   $("#title").textContent = `Incident: alert #${data.alert.id}, ${data.drone.callsign}`;
   showAlert(data, ontology.object_types.Alert);
+  showEvidence(data.evidence);
+  setUpAgent(data.alert, user);
+  await showProposals(data.alert);
 
   const viewer = makeViewer();
   setBasemap(viewer, "satellite");
@@ -400,6 +473,10 @@ async function main() {
   setUpClock(viewer, data.replay);
   fixedSun(viewer, data);
 
+  // An airliner is high enough to see already, so do not stretch its height.
+  if (Math.max(...data.track.map((point) => point.altitude_m)) > 1000) {
+    $("#exaggerate").checked = false;
+  }
   const scale = () => ($("#exaggerate").checked ? HEIGHT_SCALE : 1);
   let drone = draw(viewer, data, scale());
   frameIncident(viewer, data, scale());
