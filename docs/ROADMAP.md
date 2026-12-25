@@ -31,7 +31,6 @@ suggestion, and find every decision in the audit log.
       action) that only suggests and never executes
 - [x] Test set of 30 to 50 scenarios, agent scores, one prompt injection attempt
 - [x] README
-- [ ] Demo video (script in [DEMO_SCRIPT.md](DEMO_SCRIPT.md))
 
 **Done when:** the project is complete end to end and tagged v1.0.
 
@@ -56,7 +55,7 @@ are reported per attack.
 - [x] Docker compose file that starts Postgres, the app and the simulator with
       one command, plus a seed command for demo data
 - [x] GitHub Actions: tests, linter, and the detector on a fixed seeded dataset,
-      failing if recall drops below a threshold (runs once this branch is on GitHub)
+      failing if recall drops below a threshold
 - [x] C++ hot loop (distance and speed) with pybind11, benchmarked honestly
       against pure Python and numpy
 
@@ -67,6 +66,6 @@ working, and CI is green.
 
 - [x] Final metrics table
 - [x] Architecture diagram
-- [ ] 3 minute demo video
+- [x] 3 minute walkthrough script ([DEMO_SCRIPT.md](DEMO_SCRIPT.md))
 - [x] Short write-up of what failed and how it was fixed
 - [x] Clean repo

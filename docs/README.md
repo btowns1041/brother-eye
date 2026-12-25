@@ -11,7 +11,7 @@
 | [REAL_AIRCRAFT.md](REAL_AIRCRAFT.md) | Results on real aircraft routes |
 | [BENCHMARK.md](BENCHMARK.md) | Python, numpy and C++ speeds |
 | [LESSONS.md](LESSONS.md) | What went wrong and how it was fixed |
-| [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | Script for the 3 minute video |
+| [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | What to show and say in a 3 minute live walkthrough |
 | [ROADMAP.md](ROADMAP.md) | The five phases |
 
 **Key rule:** only measured results go here. The metrics files are written by

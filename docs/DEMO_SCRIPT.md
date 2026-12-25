@@ -1,6 +1,6 @@
-# 3 minute demo script
+# 3 minute live walkthrough
 
-Before recording: run `docker compose up --build`, start Ollama, sign in as
+Before you start: run `docker compose up --build`, start Ollama, sign in as
 `operator` at <http://127.0.0.1:8080>, and ask the AI agent about one alert, so
 that the model is already loaded.
 
