@@ -5,53 +5,63 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Brother Eye</title>
   <link rel="stylesheet" href="style.css">
+  <script src="common.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header>
+  <header class="bar">
     <h1>Brother Eye</h1>
+    <nav aria-label="Pages" hidden>
+      <a href="/">Queue</a>
+      <a href="/#audit">Audit log</a>
+      <a href="graph.html">Link graph</a>
+    </nav>
     <div id="who" hidden>
-      <span id="user-name"></span>
-      <span id="user-role" class="badge"></span>
+      <span><span id="user-name"></span> <span id="user-role" class="hint"></span></span>
       <button id="logout" type="button">Sign out</button>
     </div>
   </header>
 
   <p id="message" role="alert" hidden></p>
+  <p id="toast" role="status"></p>
 
-  <main>
+  <main class="list">
     <form id="login" hidden>
-      <h2>Sign in</h2>
+      <h2 class="page-title">Sign in</h2>
       <label>Username <input name="username" autocomplete="username" required></label>
       <label>Password
         <input name="password" type="password" autocomplete="current-password" required>
       </label>
-      <button type="submit">Sign in</button>
+      <p id="login-error" class="problem" role="alert" hidden></p>
+      <button type="submit" class="primary">Sign in</button>
     </form>
 
-    <section id="app" hidden>
-      <nav>
-        <button type="button" class="tab" data-tab="queue" aria-pressed="true">Triage queue</button>
-        <button type="button" class="tab" data-tab="audit" aria-pressed="false">Audit log</button>
-        <a class="tab" href="graph.html">Link graph</a>
-      </nav>
-
-      <div id="queue-tab">
-        <div class="toolbar">
-          <label>Show <select id="status-filter"></select></label>
-          <button id="refresh" type="button">Refresh</button>
-          <span id="view-only" hidden>View only: viewers cannot approve or reject.</span>
+    <section id="queue-page" hidden>
+      <div class="list-head">
+        <div>
+          <h2 class="page-title">Triage queue</h2>
+          <p class="hint">Highest score first. Approving records your decision. Nothing
+            is sent to a drone.</p>
+          <p id="view-only" class="hint" hidden>You can look but not decide. That needs an
+            operator account.</p>
         </div>
-        <p class="hint">Highest score first. Approving records your decision. Nothing
-          is carried out automatically.</p>
-        <table id="queue"></table>
+        <div class="list-tools">
+          <div id="status-filter" class="segments" role="group" aria-label="Show alerts that are"></div>
+          <button id="refresh" type="button">Refresh</button>
+        </div>
       </div>
+      <table id="queue" class="sheeted"></table>
+    </section>
 
-      <div id="audit-tab" hidden>
-        <p class="hint">Every alert raised and every decision, newest first. Entries
-          cannot be changed or deleted.</p>
-        <table id="audit"></table>
+    <section id="audit-page" hidden>
+      <div class="list-head">
+        <div>
+          <h2 class="page-title">Audit log</h2>
+          <p class="hint">Everything that was raised, asked and decided, newest first.
+            Entries cannot be changed or deleted.</p>
+        </div>
       </div>
+      <table id="audit" class="sheeted"></table>
     </section>
   </main>
 </body>

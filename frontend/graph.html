@@ -9,41 +9,47 @@
   <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.35.1/dist/cytoscape.min.js"
     integrity="sha384-pT6fKPailJifTmIa6GL1xAvPlHg4V4qSyBkIqkm+5COPhcCegbxvDjXt81Pgm3uU"
     crossorigin="anonymous" defer></script>
+  <script src="common.js" defer></script>
   <script src="graph.js" defer></script>
 </head>
-<body class="incident-page">
-  <header>
+<body class="stage graph-page">
+  <header class="bar">
     <h1>Brother Eye</h1>
-    <a href="/" class="header-link">Back to triage queue</a>
+    <nav aria-label="Pages">
+      <a href="/">Queue</a>
+      <a href="/#audit">Audit log</a>
+      <a href="graph.html" aria-current="page">Link graph</a>
+    </nav>
+    <div id="who" hidden>
+      <span><span id="user-name"></span> <span id="user-role" class="hint"></span></span>
+      <button id="logout" type="button">Sign out</button>
+    </div>
   </header>
 
   <p id="message" role="alert" hidden></p>
+  <p id="toast" role="status"></p>
 
   <main>
-    <h2 id="title">Link graph</h2>
-    <form id="filter" class="map-controls">
+    <form id="filter" class="filters floating">
       <label>From <input type="datetime-local" name="since"></label>
       <label>To <input type="datetime-local" name="until"></label>
-      <button type="submit">Show</button>
-      <button type="button" id="clear">Show everything</button>
+      <button type="submit" class="primary">Show</button>
+      <button type="button" id="clear">Clear dates</button>
       <button type="button" id="fit">Fit to screen</button>
-      <span id="count" class="hint"></span>
     </form>
-    <div class="incident-layout">
-      <div>
-        <div id="graph"></div>
-        <ul id="legend" class="legend"></ul>
+    <div id="graph"></div>
+    <ul id="legend" class="legend"></ul>
+
+    <aside class="inspector floating" aria-label="Selected object">
+      <div class="inspector-body">
+        <h2 id="selected-title">Link graph</h2>
+        <p id="selected-hint" class="lede">Click anything to see its details and pull in what
+          it is linked to.</p>
+        <dl id="selected" class="details"></dl>
+        <p id="count" class="hint lede"></p>
+        <a id="open-incident" class="button" hidden>Open in 3D</a>
       </div>
-      <aside>
-        <section>
-          <h3 id="selected-title">Nothing selected</h3>
-          <p class="hint" id="selected-hint">Click a node to see its details and pull in
-            everything linked to it.</p>
-          <dl id="selected" class="details"></dl>
-          <p><a id="open-incident" hidden>Open this incident in 3D</a></p>
-        </section>
-      </aside>
-    </div>
+    </aside>
   </main>
 </body>
 </html>

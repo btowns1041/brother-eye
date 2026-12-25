@@ -14,71 +14,91 @@
   <script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"
     integrity="sha384-NjnfFmgGsZtIySUfjWCAj8vyIDsmBcVTfQir26MMRe9pYb7nAJQbnclZdJ0QaMSp"
     crossorigin="anonymous" defer></script>
+  <script src="common.js" defer></script>
   <script src="incident.js" defer></script>
 </head>
-<body class="incident-page">
-  <header>
+<body class="stage incident-page">
+  <header class="bar">
     <h1>Brother Eye</h1>
-    <a href="/" class="header-link">Back to triage queue</a>
+    <nav aria-label="Pages">
+      <a href="/">Queue</a>
+      <a href="/#audit">Audit log</a>
+      <a href="graph.html">Link graph</a>
+    </nav>
+    <div id="who" hidden>
+      <span><span id="user-name"></span> <span id="user-role" class="hint"></span></span>
+      <button id="logout" type="button">Sign out</button>
+    </div>
   </header>
 
   <p id="message" role="alert" hidden></p>
+  <p id="toast" role="status"></p>
 
   <main>
-    <h2 id="title">Incident</h2>
-    <div class="incident-layout">
-      <div>
-        <div id="map"></div>
-        <div class="map-controls">
-          <label>Map
-            <select id="basemap">
-              <option value="satellite">Satellite</option>
-              <option value="streets">Street map</option>
-            </select>
-          </label>
-          <label><input type="checkbox" id="follow"> Follow <span id="follow-name">drone</span></label>
-          <label><input type="checkbox" id="exaggerate" checked> Show heights ×5</label>
-          <span class="hint">Untick for true scale. Drag to pan, right-drag to zoom,
-            Ctrl-drag to tilt.</span>
-        </div>
+    <div id="map"></div>
+
+    <div class="replay floating">
+      <div class="replay-row">
+        <button type="button" id="play" class="primary" aria-label="Play the replay" aria-pressed="false">
+          <svg class="icon-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5v15l13-7.5z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h4v14H4zM12 3h4v14h-4z"/></svg>
+        </button>
+        <span id="clock"></span>
+        <input type="range" id="scrub" min="0" max="1" step="0.1" value="0" aria-label="Moment in the replay">
+        <select id="speed" aria-label="Replay speed">
+          <option value="1">1×</option>
+          <option value="5" selected>5×</option>
+          <option value="20">20×</option>
+        </select>
+      </div>
+      <div class="map-options">
+        <select id="basemap" aria-label="Map style">
+          <option value="satellite">Satellite</option>
+          <option value="streets">Street map</option>
+        </select>
+        <label><input type="checkbox" id="follow"> Follow <span id="follow-name">drone</span></label>
+        <label title="Drones fly low, so their height is hard to see at true scale">
+          <input type="checkbox" id="exaggerate" checked> Heights ×5</label>
         <ul class="legend">
-          <li><span class="swatch track"></span> This drone's reported track
-            (shadow on the ground below)</li>
-          <li><span class="swatch window"></span> During the alert</li>
-          <li><span class="swatch nearby"></span> Nearby drone</li>
-          <li><span class="swatch nearby-hit"></span> Nearby drone with its own alert</li>
+          <li><span class="swatch track"></span>This drone</li>
+          <li><span class="swatch window"></span>During the alert</li>
+          <li><span class="swatch nearby"></span>Nearby</li>
+          <li><span class="swatch nearby-hit"></span>Nearby, with its own alert</li>
         </ul>
       </div>
+    </div>
 
-      <aside>
+    <aside class="inspector floating" aria-label="Alert details">
+      <div class="inspector-body" tabindex="-1">
         <section>
-          <h3>Alert</h3>
-          <dl id="alert-details"></dl>
+          <a class="back" href="/">‹ Queue</a>
+          <h2 id="title">Incident</h2>
+          <p id="reason" class="lede"></p>
+          <dl id="alert-details" class="details"></dl>
         </section>
         <section>
-          <h3>Evidence</h3>
-          <dl id="evidence"></dl>
-        </section>
-        <section>
-          <h3>AI suggestions</h3>
-          <p class="hint">Written by an AI model, which can be wrong. It only suggests:
-            approve or reject the alert yourself in the triage queue.</p>
+          <h3>AI suggestion</h3>
+          <p class="hint">Written by an AI model, which can be wrong. You decide.</p>
           <ul id="proposals"></ul>
           <button type="button" id="ask-agent" hidden>Ask the AI agent</button>
         </section>
         <section>
+          <h3>Evidence</h3>
+          <dl id="evidence" class="details"></dl>
+        </section>
+        <section>
           <h3>Timeline</h3>
-          <p class="hint">Click a moment to jump the replay there.</p>
           <ol id="events"></ol>
         </section>
         <section>
           <h3>Drones nearby</h3>
-          <p class="hint">Within 1 km during the replay. "Own alert" comes from the
-            detector, so it can be wrong too.</p>
+          <p class="hint">Within 1 km during the replay. Their alerts come from the detector
+            too, so they can also be wrong.</p>
           <table id="nearby"></table>
         </section>
-      </aside>
-    </div>
+      </div>
+      <div id="decision" class="inspector-foot" hidden></div>
+    </aside>
   </main>
 </body>
 </html>

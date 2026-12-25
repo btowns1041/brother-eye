@@ -155,13 +155,14 @@ browser.
 
 ## 9. Triage queue and decisions
 
-**What:** alerts with the worst first, and Approve or Reject on each.
+**What:** alerts with the worst first, and Approve or Reject on each, or on the
+incident page beside the evidence.
 
 **How:** a decision, the alert's new status and the audit entry are saved in one
 transaction: all three or none. The row is locked first, so two operators cannot
 decide the same alert. A second decision is refused.
 
-**Where:** `backend/app.py` (`decide`), `frontend/app.js`
+**Where:** `backend/app.py` (`decide`), `frontend/app.js`, `frontend/common.js`
 
 > "Approving records a decision. Nothing happens to a drone automatically."
 
@@ -180,8 +181,9 @@ this guards against bugs and mistakes, not against a rogue administrator.
 
 ## 11. 3D incident page
 
-**What:** one alert replayed on a 3D map, with a timeline, the evidence, and
-other drones that were close by.
+**What:** one alert replayed on a 3D map, with the evidence and other drones that
+were close by. A bar like a video player's marks the alert in red. Drag it and the
+drones follow.
 
 **How:** CesiumJS draws the track. The drone model turns by its own reported
 heading, so during spoofing you can see it point one way and move another.
@@ -197,7 +199,8 @@ attacker and not a broken drone.
 ## 12. Link graph
 
 **What:** drones, flights, alerts, people, commands and suggestions as a network.
-Click one to pull in what it is linked to, or filter by time.
+Click one to pull in what it is linked to, or filter by time. Nothing already on
+screen moves, so you keep your place.
 
 **How:** the server follows whatever links the ontology lists, so the code names
 no tables. Cytoscape.js draws it. A decision shows as "approved" or "rejected".

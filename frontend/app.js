@@ -2,233 +2,207 @@
 // Hiding the buttons from viewers is only for convenience: the server checks
 // every request, because anyone can change this file in their browser.
 
-const QUEUE_COLUMNS = [
-  "score", "alert_type", "flight_id", "reason", "raised_by", "window_start", "status",
-];
-
 const state = {
-  token: sessionStorage.getItem("token"),
   user: null,
   alertType: null, // the Alert definition from the ontology
+  status: "pending",
 };
 
-const $ = (selector) => document.querySelector(selector);
-
-async function api(path, options = {}) {
-  const headers = { "Content-Type": "application/json" };
-  if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const response = await fetch(path, { ...options, headers });
-
-  if (response.status === 401 && path !== "/api/login") {
-    signedOut();
-    throw new Error("Your session has ended. Sign in again.");
-  }
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : "The request failed.");
-  }
-  return response.status === 204 ? null : response.json();
-}
-
-function showMessage(text) {
-  $("#message").textContent = text;
-  $("#message").hidden = !text;
-}
-
-// Build table cells with textContent, never innerHTML, so text from the
-// database is always shown as text and never run as code.
-function cell(text, className) {
-  const td = document.createElement("td");
-  td.textContent = text;
-  if (className) td.className = className;
+function cell(className, label, ...children) {
+  const td = make("td", className, ...children);
+  if (label) td.dataset.label = label;
   return td;
 }
 
-function header(labels) {
-  const row = document.createElement("tr");
-  for (const label of labels) {
-    const th = document.createElement("th");
-    th.textContent = label;
-    row.append(th);
+function fillTable(table, labels, rows, emptyText) {
+  const head = make("thead", "", make("tr", "", ...labels.map((label) => make("th", "", label))));
+  if (rows.length === 0) {
+    const td = make("td", "empty", emptyText);
+    td.colSpan = labels.length;
+    rows = [make("tr", "", td)];
   }
-  return row;
+  table.replaceChildren(head, make("tbody", "", ...rows));
 }
 
-function emptyRow(columns, text) {
-  const row = document.createElement("tr");
-  const td = cell(text, "empty");
-  td.colSpan = columns;
-  row.append(td);
-  return row;
-}
-
-function formatValue(value, property) {
-  if (value === null || value === undefined) return "";
-  if (property.type === "timestamp") return new Date(value).toLocaleString();
-  if (property.type === "float") return Number(value).toFixed(2);
-  if (property.type === "enum") return String(value).replaceAll("_", " ");
-  return String(value);
-}
-
-async function loadQueue() {
-  const status = $("#status-filter").value;
-  const alerts = await api(
-    `/api/objects/Alert?status=${encodeURIComponent(status)}&sort=score&descending=true`,
-  );
+function alertRow(alert, canDecide) {
   const properties = state.alertType.properties;
-  const canDecide = state.user.role === "operator";
-  const table = $("#queue");
+  const show = (name) => formatValue(alert[name], properties[name]);
+  const quiet = (name) => cell("quiet number", properties[name].label, show(name));
 
-  const labels = ["#", ...QUEUE_COLUMNS.map((name) => properties[name].label), "Incident"];
-  if (canDecide) labels.push("Decision");
-  table.replaceChildren(header(labels));
+  const href = `incident.html?alert=${encodeURIComponent(alert.id)}`;
+  const link = make("a", "alert-link", show("alert_type"));
+  link.href = href;
+  const open = make("a", "button", "Open");
+  open.href = href;
+  open.setAttribute("aria-label", `Open alert ${alert.id} in 3D`);
 
-  if (alerts.length === 0) {
-    table.append(emptyRow(labels.length, `No ${status} alerts.`));
+  const actions = make("div", "actions", open);
+  const row = make(
+    "tr", "",
+    cell("score number", "", show("score")),
+    cell("what", "", link, make("span", "alert-number number", `#${alert.id}`), make("p", "reason", show("reason"))),
+    quiet("flight_id"), quiet("raised_by"), quiet("window_start"),
+    cell("actions-cell", "", actions),
+  );
+  if (canDecide && alert.status === "pending") {
+    actions.append(
+      decisionButton("Approve", "approve", alert, "approved", row),
+      decisionButton("Reject", "reject", alert, "rejected", row),
+    );
   }
-  alerts.forEach((alert, index) => {
-    const row = document.createElement("tr");
-    row.append(cell(String(index + 1), "number"));
-    for (const name of QUEUE_COLUMNS) {
-      const property = properties[name];
-      const numeric = ["float", "integer"].includes(property.type);
-      row.append(cell(formatValue(alert[name], property), numeric ? "number" : ""));
-    }
-    const link = document.createElement("a");
-    link.href = `incident.html?alert=${encodeURIComponent(alert.id)}`;
-    link.textContent = "View in 3D";
-    const incidentCell = cell("");
-    incidentCell.append(link);
-    row.append(incidentCell);
-    if (canDecide) {
-      const td = cell("", "actions");
-      if (alert.status === "pending") {
-        td.append(
-          decisionButton("Approve", "approve", alert.id, "approved"),
-          decisionButton("Reject", "reject", alert.id, "rejected"),
-        );
-      }
-      row.append(td);
-    }
-    table.append(row);
-  });
+  return row;
 }
 
-function decisionButton(label, className, alertId, decision) {
-  const button = document.createElement("button");
+function decisionButton(label, className, alert, decision, row) {
+  const button = make("button", className, label);
   button.type = "button";
-  button.textContent = label;
-  button.className = className;
-  button.addEventListener("click", () => decide(alertId, decision, label));
+  button.setAttribute("aria-label", `${label} alert ${alert.id}`);
+  button.addEventListener("click", async () => {
+    if (!(await decide(alert, decision, button))) return;
+    row.classList.add("leaving");
+    setTimeout(refresh, 200);
+  });
   return button;
 }
 
-async function decide(alertId, decision, label) {
-  // The prompt doubles as a confirmation: Cancel sends nothing.
-  const reason = window.prompt(`${label} alert ${alertId}? Add a reason (optional):`, "");
-  if (reason === null) return;
-  try {
-    await api(`/api/alerts/${alertId}/decision`, {
-      method: "POST",
-      body: JSON.stringify({ decision, reason: reason.trim() || null }),
-    });
-    showMessage("");
-    await Promise.all([loadQueue(), loadAudit()]);
-  } catch (error) {
-    showMessage(error.message);
-  }
+async function loadQueue() {
+  const status = state.status;
+  const alerts = await api(
+    `/api/objects/Alert?status=${encodeURIComponent(status)}&sort=score&descending=true`,
+  );
+  if (status !== state.status) return; // another filter was picked meanwhile
+  const label = (name) => state.alertType.properties[name].label;
+  fillTable(
+    $("#queue"),
+    [label("score"), "Alert", label("flight_id"), label("raised_by"), label("window_start"), ""],
+    alerts.map((alert) => alertRow(alert, state.user.role === "operator")),
+    status === "pending" ? "Nothing is waiting for a decision." : `No ${status} alerts yet.`,
+  );
+}
+
+function describe(details) {
+  if ("reason" in details) return details.reason || "";
+  return Object.entries(details)
+    .map(([key, value]) => {
+      const text = Array.isArray(value) ? value.map(words).join(", ") || "nothing" : String(value);
+      return `${words(key)}: ${text}`;
+    })
+    .join(" · ");
 }
 
 async function loadAudit() {
   const entries = await api("/api/audit");
-  const table = $("#audit");
-  table.replaceChildren(header(["When", "Who", "Action", "Alert", "Reason or details"]));
-  if (entries.length === 0) table.append(emptyRow(5, "Nothing recorded yet."));
-  for (const entry of entries) {
-    const row = document.createElement("tr");
-    const details = entry.details || {};
-    const note = "reason" in details ? details.reason || "" : JSON.stringify(details);
-    row.append(
-      cell(new Date(entry.created_at).toLocaleString()),
-      cell(entry.user || "System"),
-      cell(entry.action),
-      cell(entry.alert_id === null ? "" : String(entry.alert_id), "number"),
-      cell(note),
-    );
-    table.append(row);
-  }
+  fillTable(
+    $("#audit"),
+    ["When", "Who", "What", "Alert", "Details"],
+    entries.map((entry) =>
+      make(
+        "tr", "",
+        cell("quiet number", "", formatTime(entry.created_at)),
+        cell("quiet", "", entry.user || "System"),
+        cell("quiet", "", words(entry.action.replace(".", " "))),
+        cell("number", "", entry.alert_id === null ? "" : `#${entry.alert_id}`),
+        cell("note", "", describe(entry.details || {})),
+      ),
+    ),
+    "Nothing recorded yet.",
+  );
 }
 
-function showTab(name) {
-  for (const tab of document.querySelectorAll(".tab")) {
-    tab.setAttribute("aria-pressed", String(tab.dataset.tab === name));
+function refresh() {
+  return Promise.all([loadQueue(), loadAudit()]).then(
+    () => showMessage(""),
+    (error) => showMessage(error.message),
+  );
+}
+
+function showStatusFilter() {
+  const group = $("#status-filter");
+  const thumb = make("span", "thumb");
+  const buttons = state.alertType.properties.status.values.map((value) => {
+    const button = make("button", "", value);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      state.status = value;
+      mark();
+      loadQueue().catch((error) => showMessage(error.message));
+    });
+    return button;
+  });
+  function mark() {
+    for (const button of buttons) {
+      const chosen = button.textContent === state.status;
+      button.setAttribute("aria-pressed", String(chosen));
+      if (chosen) {
+        thumb.style.width = `${button.offsetWidth}px`;
+        thumb.style.transform = `translateX(${button.offsetLeft}px)`;
+      }
+    }
   }
-  $("#queue-tab").hidden = name !== "queue";
-  $("#audit-tab").hidden = name !== "audit";
+  group.replaceChildren(thumb, ...buttons);
+  mark();
+  // Also when the page is first shown, or the text size changes.
+  new ResizeObserver(mark).observe(group);
+}
+
+function showPage() {
+  const audit = window.location.hash === "#audit";
+  $("#queue-page").hidden = audit;
+  $("#audit-page").hidden = !audit;
+  document.querySelectorAll(".bar nav a").forEach((link, index) => {
+    if (index === (audit ? 1 : 0)) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
 }
 
 async function signedIn(user) {
   state.user = user;
-  $("#user-name").textContent = user.display_name;
-  $("#user-role").textContent = user.role;
-  $("#who").hidden = false;
+  showUser(user);
   $("#login").hidden = true;
-  $("#app").hidden = false;
+  $(".bar nav").hidden = false;
   $("#view-only").hidden = user.role === "operator";
-
-  const ontology = await api("/api/ontology");
-  state.alertType = ontology.object_types.Alert;
-  const select = $("#status-filter");
-  select.replaceChildren(
-    ...state.alertType.properties.status.values.map((value) => new Option(value, value)),
-  );
-  select.value = "pending";
-  await Promise.all([loadQueue(), loadAudit()]);
+  state.alertType = (await api("/api/ontology")).object_types.Alert;
+  showPage();
+  showStatusFilter();
+  await refresh();
 }
 
 function signedOut() {
-  state.token = null;
   state.user = null;
-  sessionStorage.removeItem("token");
   $("#who").hidden = true;
-  $("#app").hidden = true;
+  $(".bar nav").hidden = true;
+  $("#queue-page").hidden = true;
+  $("#audit-page").hidden = true;
   $("#login").hidden = false;
 }
+onSessionEnd = signedOut;
 
 $("#login").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(event.target);
+  const problem = $("#login-error");
   try {
     const result = await api("/api/login", {
       method: "POST",
       body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
     });
-    state.token = result.token;
     sessionStorage.setItem("token", result.token);
     event.target.reset();
+    problem.hidden = true;
     showMessage("");
     await signedIn(result.user);
   } catch (error) {
-    showMessage(error.message);
+    problem.textContent = error.message;
+    problem.hidden = false;
   }
 });
 
-$("#logout").addEventListener("click", async () => {
-  await api("/api/logout", { method: "POST" }).catch(() => {});
-  signedOut();
-});
-
-$("#status-filter").addEventListener("change", () => loadQueue().catch((e) => showMessage(e.message)));
-$("#refresh").addEventListener("click", () => {
-  Promise.all([loadQueue(), loadAudit()]).catch((e) => showMessage(e.message));
-});
-for (const tab of document.querySelectorAll(".tab")) {
-  tab.addEventListener("click", () => showTab(tab.dataset.tab));
-}
+$("#refresh").addEventListener("click", refresh);
+window.addEventListener("hashchange", () => state.user && showPage());
 
 // On page load, reuse a token from earlier in this browser tab if it still works.
 (async () => {
-  if (!state.token) return signedOut();
+  if (!sessionStorage.getItem("token")) return signedOut();
   try {
     await signedIn(await api("/api/me"));
   } catch (error) {

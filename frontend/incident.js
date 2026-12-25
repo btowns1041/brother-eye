@@ -33,27 +33,7 @@ const BASEMAPS = {
     ),
 };
 
-const $ = (selector) => document.querySelector(selector);
-const token = sessionStorage.getItem("token");
 const alertId = new URLSearchParams(window.location.search).get("alert");
-
-function showMessage(text) {
-  $("#message").textContent = text;
-  $("#message").hidden = !text;
-}
-
-async function api(path, options = {}) {
-  const response = await fetch(path, {
-    ...options,
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (response.status === 401) throw new Error("Your session has ended. Sign in on the triage screen.");
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : "The request failed.");
-  }
-  return response.json();
-}
 
 const julian = (iso) => Cesium.JulianDate.fromIso8601(iso);
 const color = (css) => Cesium.Color.fromCssColorString(css);
@@ -204,14 +184,22 @@ function frameIncident(viewer, data, scale) {
     ...data.nearby.flatMap((other) => other.track),
   ].map((point) => toCartesian(point, scale));
   const sphere = Cesium.BoundingSphere.fromPoints(points);
+  // The panel covers the right side. Step back until everything fits in what
+  // is left, then slide across so it sits in the middle of that.
+  const map = $("#map").getBoundingClientRect();
+  const panel = $(".inspector").getBoundingClientRect();
+  const covered = panel.top < map.bottom ? Math.max(0, map.right - panel.left) / map.width : 0;
+  const range = Math.max(sphere.radius * 2.4, 800) / (1 - covered);
   viewer.camera.flyToBoundingSphere(sphere, {
     duration: 0,
     offset: new Cesium.HeadingPitchRange(
       Cesium.Math.toRadians(20),
       Cesium.Math.toRadians(-25),
-      Math.max(sphere.radius * 2.4, 800),
+      range,
     ),
   });
+  const width = 2 * range * Math.tan(viewer.camera.frustum.fov / 2);
+  viewer.camera.moveRight((width * covered) / 2);
 }
 
 // Light the models from a fixed sun high in the south-west. The real sun at
@@ -249,6 +237,9 @@ function makeViewer() {
     baseLayer: false, // set by setBasemap
     terrainProvider: new Cesium.EllipsoidTerrainProvider(),
     baseLayerPicker: false,
+    // The replay bar in incident.html does the job of these two.
+    animation: false,
+    timeline: false,
     geocoder: false,
     homeButton: false,
     sceneModePicker: false,
@@ -261,6 +252,8 @@ function makeViewer() {
     useBrowserRecommendedResolution: false,
     msaaSamples: 4,
   });
+  // The map fills the window, so on very dense screens draw a little less.
+  viewer.resolutionScale = Math.min(1, 1.5 / window.devicePixelRatio);
   viewer.scene.globe.maximumScreenSpaceError = 1.5; // sharper imagery
   viewer.creditDisplay.addStaticCredit(
     new Cesium.Credit("Drone model: AGI, Ed Mackey (CC BY 4.0)"),
@@ -268,16 +261,69 @@ function makeViewer() {
   return viewer;
 }
 
-function setUpClock(viewer, replay) {
-  const start = julian(replay.start);
-  const stop = julian(replay.end);
-  viewer.clock.startTime = start.clone();
-  viewer.clock.stopTime = stop.clone();
-  viewer.clock.currentTime = start.clone();
-  viewer.clock.clockRange = Cesium.ClockRange.LOOP_STOP;
-  viewer.clock.multiplier = 5; // five seconds of flight per real second
-  viewer.clock.shouldAnimate = true;
-  viewer.timeline.zoomTo(start, stop);
+function setUpReplay(viewer, data) {
+  const clock = viewer.clock;
+  const start = julian(data.replay.start);
+  const stop = julian(data.replay.end);
+  clock.startTime = start.clone();
+  clock.stopTime = stop.clone();
+  clock.currentTime = start.clone();
+  clock.clockRange = Cesium.ClockRange.LOOP_STOP;
+  clock.multiplier = Number($("#speed").value); // seconds of flight per real second
+
+  const scrub = $("#scrub");
+  const seconds = (iso) => (new Date(iso) - new Date(data.replay.start)) / 1000;
+  const length = seconds(data.replay.end);
+  scrub.max = length;
+  scrub.style.setProperty("--from", `${(100 * seconds(data.alert.window_start)) / length}%`);
+  scrub.style.setProperty("--to", `${(100 * seconds(data.alert.window_end)) / length}%`);
+
+  const play = (on) => {
+    clock.shouldAnimate = on;
+    $("#play").setAttribute("aria-pressed", String(on));
+    $("#play").setAttribute("aria-label", on ? "Pause the replay" : "Play the replay");
+  };
+  $("#play").addEventListener("click", () => play(!clock.shouldAnimate));
+  $("#speed").addEventListener("change", (event) => {
+    clock.multiplier = Number(event.target.value);
+  });
+
+  // While the thumb is held, the drones follow it exactly and time stands
+  // still. Letting go carries on as before.
+  let held = false;
+  let wasPlaying = false;
+  scrub.addEventListener("pointerdown", () => {
+    held = true;
+    wasPlaying = clock.shouldAnimate;
+    clock.shouldAnimate = false;
+  });
+  const release = () => {
+    if (held) clock.shouldAnimate = wasPlaying;
+    held = false;
+  };
+  scrub.addEventListener("pointerup", release);
+  scrub.addEventListener("pointercancel", release);
+  scrub.addEventListener("input", () => {
+    clock.currentTime = Cesium.JulianDate.addSeconds(start, Number(scrub.value), new Cesium.JulianDate());
+  });
+
+  let shown = "";
+  clock.onTick.addEventListener(() => {
+    const at = Cesium.JulianDate.secondsDifference(clock.currentTime, start);
+    if (!held) scrub.value = at;
+    const text = new Date(new Date(data.replay.start).getTime() + at * 1000).toLocaleTimeString();
+    if (text === shown) return; // the rest changes once a second at most
+    shown = text;
+    $("#clock").textContent = text;
+    scrub.setAttribute("aria-valuetext", text);
+    let latest = null;
+    for (const event of document.querySelectorAll("#events .event")) {
+      event.removeAttribute("aria-current");
+      if (Number(event.dataset.at) <= at + 0.5) latest = event;
+    }
+    if (latest) latest.setAttribute("aria-current", "true");
+  });
+  play(!reducedMotion.matches);
 }
 
 function jumpTo(viewer, iso) {
@@ -285,33 +331,39 @@ function jumpTo(viewer, iso) {
 }
 
 function showAlert(data, alertType) {
-  const list = $("#alert-details");
-  list.replaceChildren();
-  const rows = [
-    ["Drone", data.drone.callsign],
-    ...["score", "alert_type", "raised_by", "reason", "suggested_action", "status", "window_start", "window_end"].map(
-      (name) => {
-        const property = alertType.properties[name];
-        let value = data.alert[name];
-        if (property.type === "timestamp") value = new Date(value).toLocaleString();
-        if (property.type === "float") value = Number(value).toFixed(2);
-        if (property.type === "enum") value = value.replaceAll("_", " ");
-        return [property.label, String(value)];
-      },
-    ),
-  ];
-  fillList(list, rows);
+  const { alert } = data;
+  $("#title").textContent = `${words(alert.alert_type)} on ${data.drone.callsign}`;
+  document.title = `Alert ${alert.id} · Brother Eye`;
+  $("#reason").textContent = alert.reason;
+  const names = ["suggested_action", "score", "status", "raised_by", "window_start", "window_end"];
+  fillList($("#alert-details"), [
+    ["Alert", `#${alert.id}`],
+    ...names.map((name) => {
+      const property = alertType.properties[name];
+      return [property.label, formatValue(alert[name], property)];
+    }),
+  ]);
 }
 
-function fillList(list, rows) {
-  list.replaceChildren();
-  for (const [label, value] of rows) {
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-    const dd = document.createElement("dd");
-    dd.textContent = value;
-    list.append(dt, dd);
-  }
+function showDecision(data, alertType, user) {
+  const foot = $("#decision");
+  // Only for convenience: the server checks the role as well.
+  foot.hidden = user.role !== "operator" || data.alert.status !== "pending";
+  const choice = (label, className, decision) => {
+    const button = make("button", className, label);
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      if (!(await decide(data.alert, decision, button))) return;
+      data.alert.status = decision;
+      showAlert(data, alertType);
+      foot.hidden = true;
+      $("#ask-agent").hidden = true;
+    });
+    return button;
+  };
+  foot.replaceChildren(
+    choice("Approve", "approve", "approved"), choice("Reject", "reject", "rejected"),
+  );
 }
 
 function showEvidence(evidence) {
@@ -323,13 +375,14 @@ function showEvidence(evidence) {
         ["Longest silence", `${link.longest_silence_s} s`],
         ["Average delay", `${link.average_delay_s} s`],
       ];
-  const commands = evidence.commands.map(
-    (item) => `${item.command.replaceAll("_", " ")} (${item.source})`,
-  );
-  rows.push(["Commands", commands.join(", ") || "None"]);
+  const commands = make("ul", "");
+  for (const item of evidence.commands) {
+    commands.append(make("li", "", `${words(item.command)} from ${item.source}`));
+  }
+  rows.push(["Commands", evidence.commands.length ? commands : "None"]);
   const others = evidence.other_alerts_at_the_same_time;
   if (others.length) {
-    rows.push(["Also happening", others.map((o) => o.alert_type.replaceAll("_", " ")).join(", ")]);
+    rows.push(["Also happening", others.map((other) => words(other.alert_type)).join(", ")]);
   }
   fillList($("#evidence"), rows);
 }
@@ -339,13 +392,9 @@ async function showProposals(alert) {
     `/api/objects/Proposal?alert_id=${encodeURIComponent(alert.id)}&sort=id&descending=true`,
   );
   $("#proposals").replaceChildren(
-    ...proposals.map((proposal) => {
-      const item = document.createElement("li");
-      const action = document.createElement("strong");
-      action.textContent = proposal.action.replaceAll("_", " ");
-      item.append(action, ` ${proposal.reason}`);
-      return item;
-    }),
+    ...proposals.map((proposal) =>
+      make("li", "", make("strong", "", words(proposal.action)), proposal.reason),
+    ),
   );
 }
 
@@ -358,13 +407,14 @@ function setUpAgent(alert, user) {
     button.textContent = "Reading the evidence…";
     try {
       const { proposals } = await api(`/api/alerts/${alert.id}/suggest`, { method: "POST" });
-      showMessage(proposals.length ? "" : "The AI agent had nothing to suggest.");
+      showMessage("");
+      if (!proposals.length) toast("The AI agent had nothing to suggest.");
       await showProposals(alert);
     } catch (error) {
       showMessage(error.message);
     }
     button.disabled = false;
-    button.textContent = "Ask the AI agent again";
+    button.textContent = "Ask again";
   });
 }
 
@@ -388,67 +438,48 @@ function showEvents(viewer, data) {
 
   $("#events").replaceChildren(
     ...events.map((event) => {
-      const button = document.createElement("button");
+      const button = make("button", "event", make("time", "", timeOf(event.at)), event.text);
       button.type = "button";
-      button.className = "event";
-      button.textContent = `${timeOf(event.at)}  ${event.text}`;
+      button.dataset.at = (new Date(event.at) - new Date(data.replay.start)) / 1000;
       button.addEventListener("click", () => jumpTo(viewer, event.at));
-      const item = document.createElement("li");
-      item.append(button);
-      return item;
+      return make("li", "", button);
     }),
   );
 }
 
 function showNearby(viewer, data) {
-  const table = $("#nearby");
-  const head = document.createElement("tr");
-  for (const label of ["Drone", "Closest", "When", "Own alert"]) {
-    const th = document.createElement("th");
-    th.textContent = label;
-    head.append(th);
-  }
-  table.replaceChildren(head);
-
-  if (data.nearby.length === 0) {
-    const row = document.createElement("tr");
-    const td = document.createElement("td");
-    td.colSpan = 4;
-    td.className = "empty";
-    td.textContent = "No other drone came within 1 km.";
-    row.append(td);
-    table.append(row);
-  }
-  for (const other of data.nearby) {
-    const row = document.createElement("tr");
-    const when = document.createElement("button");
+  const head = make(
+    "tr", "", ...["Drone", "Closest", "When", "Alert"].map((label) => make("th", "", label)),
+  );
+  const rows = data.nearby.map((other) => {
+    const when = make("button", "", timeOf(other.closest_at));
     when.type = "button";
-    when.className = "event";
-    when.textContent = timeOf(other.closest_at);
     when.addEventListener("click", () => jumpTo(viewer, other.closest_at));
-
-    const cells = [other.drone.callsign, `${Math.round(other.closest_m)} m`, when, null];
-    const alerts = document.createElement("td");
-    if (other.alert_ids.length === 0) alerts.textContent = "None";
-    for (const id of other.alert_ids) {
-      const link = document.createElement("a");
+    const alerts = other.alert_ids.flatMap((id) => {
+      const link = make("a", "", `#${id}`);
       link.href = `incident.html?alert=${encodeURIComponent(id)}`;
-      link.textContent = `#${id}`;
-      alerts.append(link, " ");
-    }
-    for (const value of cells.slice(0, 3)) {
-      const td = document.createElement("td");
-      td.append(value);
-      row.append(td);
-    }
-    row.append(alerts);
-    table.append(row);
+      return [link, " "];
+    });
+    return make(
+      "tr", "",
+      make("td", "", other.drone.callsign),
+      make("td", "number", `${Math.round(other.closest_m)} m`),
+      make("td", "", when),
+      make("td", "", ...(alerts.length ? alerts : ["None"])),
+    );
+  });
+  if (rows.length === 0) {
+    const td = make("td", "empty", "No other drone came within 1 km.");
+    td.colSpan = 4;
+    rows.push(make("tr", "", td));
+    head.hidden = true;
   }
+  $("#nearby").replaceChildren(head, ...rows);
 }
 
 async function main() {
-  if (!token) {
-    showMessage("Sign in on the triage screen first, then open the incident from there.");
+  if (!sessionStorage.getItem("token")) {
+    showMessage("Sign in from the queue first, then open the incident from there.");
     return;
   }
   if (!alertId) {
@@ -461,16 +492,17 @@ async function main() {
     api("/api/me"),
   ]);
 
-  $("#title").textContent = `Incident: alert #${data.alert.id}, ${data.drone.callsign}`;
+  showUser(user);
   showAlert(data, ontology.object_types.Alert);
   showEvidence(data.evidence);
+  showDecision(data, ontology.object_types.Alert, user);
   setUpAgent(data.alert, user);
   await showProposals(data.alert);
 
   const viewer = makeViewer();
   setBasemap(viewer, "satellite");
   $("#basemap").addEventListener("change", (event) => setBasemap(viewer, event.target.value));
-  setUpClock(viewer, data.replay);
+  setUpReplay(viewer, data);
   fixedSun(viewer, data);
 
   // An airliner is high enough to see already, so do not stretch its height.
