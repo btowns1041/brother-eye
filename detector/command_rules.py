@@ -1,0 +1,60 @@
+"""The command rule: who sent it, and does it follow the procedure?"""
+
+from datetime import timedelta
+
+from detector.data import Command
+from detector.rules import Finding
+
+TRUSTED_SOURCES = {"ground_station", "mission_planner"}
+# Which commands may come straight after which. None means "first of the flight".
+ALLOWED_NEXT = {
+    None: {"arm"},
+    "arm": {"takeoff", "disarm"},
+    "takeoff": {"set_waypoint", "pause_mission"},
+    "set_waypoint": {"set_waypoint", "pause_mission"},
+    "pause_mission": {"resume_mission", "return_to_home"},
+    "resume_mission": {"set_waypoint", "pause_mission"},
+    "return_to_home": {"land", "pause_mission"},
+    "land": {"disarm"},
+    "disarm": {"arm"},
+}
+MERGE = timedelta(seconds=30)
+# Commands have no "how far over the limit", so these scores are fixed. A
+# stranger is more certain than a broken procedure, which can be an emergency.
+UNKNOWN_SOURCE_SCORE = 10.0
+ODD_ORDER_SCORE = 5.0
+
+
+def odd_commands(commands: list[Command]) -> list[tuple[Command, float, str]]:
+    """Return (command, score, why) for each command that breaks a rule."""
+    found = []
+    previous = None
+    for command in commands:
+        if command.source not in TRUSTED_SOURCES:
+            why = f"{command.command_type} came from an unknown source, {command.source}"
+            found.append((command, UNKNOWN_SOURCE_SCORE, why))
+        elif command.command_type not in ALLOWED_NEXT.get(previous, set()):
+            why = f"{command.command_type} straight after {previous or 'nothing'} breaks procedure"
+            found.append((command, ODD_ORDER_SCORE, why))
+        previous = command.command_type
+    return found
+
+
+def check_commands(commands: list[Command]) -> list[Finding]:
+    groups: list[list] = []
+    for item in odd_commands(commands):
+        if groups and item[0].issued_at - groups[-1][-1][0].issued_at <= MERGE:
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+    findings = [
+        Finding(
+            window_start=group[0][0].issued_at,
+            window_end=group[-1][0].issued_at,
+            score=max(score for _, score, _ in group),
+            reason=". ".join(why for _, _, why in group) + ".",
+            alert_type="command_attack",
+        )
+        for group in groups
+    ]
+    return sorted(findings, key=lambda finding: finding.score, reverse=True)

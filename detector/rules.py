@@ -1,14 +1,14 @@
-"""Find GPS positions that no drone could have reached in time.
+"""The GPS rule: find positions that no drone could have reached in time.
 
 This file only does math. It never touches the database, and it never sees
 which positions were really attacked.
 """
 
-import math
 from dataclasses import dataclass
 from datetime import datetime
 
-EARTH_RADIUS_M = 6_371_000
+from detector.geo import haversine_m, step_distances
+
 # GPS error alone can make a drone look about 10 % faster than it is, so allow
 # a margin before calling a speed impossible.
 SPEED_MARGIN = 1.5
@@ -34,6 +34,8 @@ class Finding:
     window_end: datetime
     score: float
     reason: str
+    alert_type: str = "gps_spoofing"
+    raised_by: str = "rules"
 
 
 @dataclass(frozen=True)
@@ -45,25 +47,20 @@ class Jump:
 
 
 def distance_m(a: Report, b: Report) -> float:
-    """Distance over the earth's surface (the haversine formula)."""
-    lat_a, lat_b = math.radians(a.latitude), math.radians(b.latitude)
-    d_lat = lat_b - lat_a
-    d_lon = math.radians(b.longitude - a.longitude)
-    h = math.sin(d_lat / 2) ** 2 + math.cos(lat_a) * math.cos(lat_b) * math.sin(d_lon / 2) ** 2
-    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
+    return haversine_m(a.latitude, a.longitude, b.latitude, b.longitude)
 
 
 def find_jumps(reports: list[Report], max_speed_mps: float) -> list[Jump]:
     """Return each step between two reports that was impossibly fast."""
     limit = max_speed_mps * SPEED_MARGIN
     jumps = []
-    for a, b in zip(reports, reports[1:]):
+    distances = step_distances([r.latitude for r in reports], [r.longitude for r in reports])
+    for a, b, meters in zip(reports, reports[1:], distances):
         seconds = (b.recorded_at - a.recorded_at).total_seconds()
         if seconds <= 0:
             continue  # a repeated report says nothing about speed
-        meters = distance_m(a, b)
         if meters / seconds > limit:
-            jumps.append(Jump(a.recorded_at, b.recorded_at, meters, meters / seconds))
+            jumps.append(Jump(a.recorded_at, b.recorded_at, float(meters), float(meters / seconds)))
     return jumps
 
 

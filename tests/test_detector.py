@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from random import Random
 
@@ -7,7 +7,7 @@ from detector.run import detect
 from simulator.flight import fly, spoof
 from simulator.run import DRONE_MAX_SPEED_MPS, simulate
 
-START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+START = datetime(2026, 1, 1, tzinfo=UTC)
 DETECTOR_DIR = Path(__file__).resolve().parent.parent / "detector"
 
 
@@ -52,3 +52,4 @@ def test_detector_never_reads_the_answer_key():
         # The docstring in run.py names the table to warn against it.
         code = code.replace("It must never read attack_labels", "")
         assert "attack_labels" not in code, path.name
+        assert "attack_windows" not in code, path.name
