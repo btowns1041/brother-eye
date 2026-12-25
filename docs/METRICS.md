@@ -1,5 +1,27 @@
 # Metrics
 
+How well the detector finds attacks on simulated flights it was never trained or
+tuned on: 200 flights for each attack, and 200 clean ones for the false alarm
+rate. All of the data is simulated, so expect lower numbers in real life.
+
+- **Precision:** of the alerts raised, how many were real attacks?
+- **Recall:** of the real attacks, how many were caught?
+- **False alarm rate:** how many clean flights raised an alert?
+
+An alert counts only if it has the right time and the right attack type.
+
+**What to notice**
+- The rules miss every drift. The Isolation Forest misses most jumps and command
+  attacks. Together they miss almost nothing, but raise more false alarms than
+  either one alone.
+- With 200 clean flights, the 6 % false alarm rate is an estimate: the true rate
+  could be anywhere from about 3 % to 10 %.
+- The command results are flattering: the simulator and the command rule share
+  the same idea of normal procedure.
+- In the last table, a random forest is excellent on attack types it was trained
+  on and poor on a type it has never seen. The Isolation Forest is trained on
+  normal flights only, so every type is new to it.
+
 <!-- Everything below this line is written by detector.evaluation.evaluate -->
 
 ### Overall

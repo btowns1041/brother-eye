@@ -10,9 +10,13 @@ model training, scoring, and evaluation code.
 **Key rule:** detection code never reads ground-truth labels. Each alert should
 say why it fired, so an operator can judge it.
 
-**By phase**
-- Phase 1: rules, such as a speed no drone could reach
-- Phase 2: Isolation Forest compared with the rules on precision, recall and
-  false alarm rate
-- Phase 3: jamming and command attacks, with results per attack type
-- Phase 4: C++ version of the hot loop, with benchmarks
+**Files**
+- `rules.py`, `link_rules.py`, `command_rules.py`: one rule for each attack type
+- `features.py`: turns a flight into numbers for the model
+- `model.py`, `train.py`: the Isolation Forest
+- `check.py`: runs everything on one flight and merges duplicates
+- `run.py`: reads flights from the database and saves alerts
+- `geo.py`: distances, using C++ when it is built
+- `evaluation/`: the only place that reads the answer key
+
+After changing `features.py` or `model.py`, run `python -m detector.train`.

@@ -13,7 +13,8 @@ and reject logic, and audit log writes.
 - Save a decision and its audit entry in the same transaction, so neither can
   exist without the other.
 
-**By phase**
-- Phase 1: alerts, decisions, roles, audit log
-- Phase 2: incident endpoint and the LLM agent, which only suggests
-- Phase 3: data for the link graph
+**Files**
+- `app.py`: every route
+- `incident.py`: data for the 3D incident page
+- `graph.py`: data for the link graph
+- `security.py`, `create_user.py`, `set_password.py`: sign-in

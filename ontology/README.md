@@ -12,12 +12,9 @@ are `backend/`).
 
 **Key rules**
 - The API accepts only names from `active_objects` and `active_links`.
-- Never list `users.password_hash` or the `attack_labels` table. The labels are
-  the detector's answer key.
+- Never list `users.password_hash` `attack_labels` or
+  `attack_windows`. The last two are the detector's answer key.
 - A change to a table needs the same change here.
 
-**By phase**
-- Phase 1: Drone, Flight, Position, Alert and Operator. Action types, such as
-  "approve alert", are decided when the approve button is built.
-- Phase 3: switch Command, TelemetryMessage and their links from `planned` to
-  `active`, and build "affected nearby"
+**Not modelled:** Palantir's ontology also describes actions, such as "approve
+alert". Here the backend checks who may do that.

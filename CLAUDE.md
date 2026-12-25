@@ -23,6 +23,8 @@ Read a folder's README.md before changing anything in it.
 |---|---|
 | `simulator/` | Create flights and inject attacks |
 | `detector/` | Score telemetry and raise alerts |
+| `native/` | The distance loop in C++ |
+| `agent/` | AI agent that suggests, never decides |
 | `backend/` | FastAPI: alerts, decisions, roles, audit log |
 | `frontend/` | Triage screen |
 | `ontology/` | Define objects, properties and links in one config file |
@@ -49,5 +51,7 @@ Read a folder's README.md before changing anything in it.
 ```bash
 source .venv/bin/activate
 python db/check_connection.py
-pytest
+pytest -n 4
+ruff check .
+python -m detector.evaluation.evaluate --check
 ```

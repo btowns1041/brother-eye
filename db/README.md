@@ -13,8 +13,8 @@
 - Table and column names match `ontology/ontology.yaml`.
   `tests/test_schema.py` compares the two.
 - `decisions.alert_id` is UNIQUE, so each alert gets one final decision.
-- Which points were attacked goes in a separate `attack_labels` table. It is not
-  in the ontology, and the detector never reads it.
+- What was attacked goes in `attack_labels` and `attack_windows`. They are not in
+  the ontology, and the detector never reads them.
 - `sessions` holds sign-ins as token hashes. Like `users.password_hash`, it is
   never listed in the ontology.
 
@@ -28,11 +28,5 @@ createdb --owner=brother_eye_app brother_eye
 python -m db.create_tables
 ```
 
-**Plan ahead:** Phase 3 needs a `commands` table, a telemetry message log and a
-`source` field on positions. Adding them in the first schema avoids a
-restructure later.
-
-**By phase**
-- Phase 1: core tables and the audit log
-- Phase 3: command and message data
-- Phase 4: seed command for demo data
+**Demo data:** `python -m db.seed` fills an empty database. It does nothing if
+there are already flights.

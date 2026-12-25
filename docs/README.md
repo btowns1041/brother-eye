@@ -2,11 +2,17 @@
 
 **Job:** explain the project to people.
 
-**Belongs here:** the roadmap, architecture diagram, metrics tables, design
-decisions, and notes on what failed and how it was fixed.
+| File | What it holds |
+|---|---|
+| [FEATURES.md](FEATURES.md) | Every feature: what, how, why and where |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Diagram, and how one alert travels through the system |
+| [METRICS.md](METRICS.md) | Detector results |
+| [AGENT_METRICS.md](AGENT_METRICS.md) | AI agent results |
+| [REAL_AIRCRAFT.md](REAL_AIRCRAFT.md) | Results on real aircraft routes |
+| [BENCHMARK.md](BENCHMARK.md) | Python, numpy and C++ speeds |
+| [LESSONS.md](LESSONS.md) | What went wrong and how it was fixed |
+| [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | Script for the 3 minute video |
+| [ROADMAP.md](ROADMAP.md) | The five phases |
 
-**Does not belong here:** setup steps (those go in the main README) or results
-that have not been measured.
-
-**Files**
-- `ROADMAP.md`: the five phases and what "done" means for each
+**Key rule:** only measured results go here. The metrics files are written by
+the programs that measured them, not by hand.
