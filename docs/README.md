@@ -12,6 +12,7 @@
 | [BENCHMARK.md](BENCHMARK.md) | Python, numpy and C++ speeds |
 | [LESSONS.md](LESSONS.md) | What went wrong and how it was fixed |
 | [DEMO_SCRIPT.md](DEMO_SCRIPT.md) | What to show and say in a 3 minute live walkthrough |
+| [media/](media) | The launch video and its cover image |
 | [ROADMAP.md](ROADMAP.md) | The five phases |
 
 **Key rule:** only measured results go here. The metrics files are written by

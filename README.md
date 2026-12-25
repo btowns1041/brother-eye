@@ -2,6 +2,11 @@
 
 Detects attacks on drones and helps a person decide what to do about them.
 
+[![A drone's reported position jumps 435 meters in one second. Click to watch the video.](docs/media/launch.jpg)](docs/media/launch.mp4)
+
+**[▶ Watch the 27 second video](docs/media/launch.mp4)** (with sound). Every
+flight and attack in it is simulated.
+
 Simulated drones report where they are. Some have their GPS faked, their radio
 jammed or hostile commands sent to them. Rules and a machine learning model flag
 what looks wrong, an AI agent suggests an action, and an operator approves or
