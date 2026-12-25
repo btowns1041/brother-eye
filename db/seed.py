@@ -21,9 +21,10 @@ def seed(conn, model) -> tuple[int, int] | None:
     """Return (flights, alerts), or None if there was already data."""
     if conn.execute("SELECT EXISTS (SELECT 1 FROM flights)").fetchone()[0]:
         return None
-    # Two waves. In the first, one jammer reaches several drones at the same
-    # moment, so the incident page has nearby drones that were hit too.
-    simulate(conn, flights=8, attacks=1, seed=11, jams=3, together=True)
+    # Two waves an hour apart, because they use the same drones. In the first,
+    # one jammer reaches several drones at the same moment, so the incident page
+    # has nearby drones that were hit too.
+    simulate(conn, flights=8, attacks=1, seed=11, jams=3, together=True, minutes_ago=60)
     simulate(conn, flights=12, attacks=2, seed=12, drifts=2, command_attacks=2, combined=1)
     return detect(conn, model)
 

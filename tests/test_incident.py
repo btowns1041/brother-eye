@@ -1,5 +1,5 @@
 import inspect
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -8,7 +8,7 @@ from backend.incident import find_nearby, load_incident
 from detector.rules import Report
 from ontology.loader import load_ontology
 
-T0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 # One degree of latitude is about 111,320 m, so this is about 500 m north.
 DEG_500_M = 500 / 111_320
 

@@ -64,10 +64,16 @@ function arrange(first) {
     animate: !first,
     randomize: first,
     fit: true,
-    padding: 40,
-    idealEdgeLength: () => 90,
-    nodeRepulsion: () => 12000,
-    componentSpacing: 80,
+    padding: 20,
+    // Leave room for the labels, so nodes do not sit on top of each other.
+    nodeDimensionsIncludeLabels: true,
+    nodeOverlap: 20,
+    idealEdgeLength: () => 45,
+    edgeElasticity: () => 100,
+    nodeRepulsion: () => 30000,
+    gravity: 1,
+    numIter: 3000,
+    componentSpacing: 20,
   }).run();
 }
 
@@ -150,13 +156,13 @@ async function main() {
         style: {
           label: "data(title)",
           "background-color": (element) => TYPE_COLORS[element.data("type")] || "#888888",
-          "font-size": 11,
+          "font-size": 16,
           "text-valign": "bottom",
           "text-margin-y": 4,
           "text-wrap": "ellipsis",
           "text-max-width": 120,
-          width: 26,
-          height: 26,
+          width: 28,
+          height: 28,
         },
       },
       { selector: 'node[type = "Alert"]', style: { shape: "triangle", width: 30, height: 30 } },
@@ -165,7 +171,7 @@ async function main() {
         selector: "edge",
         style: {
           label: "data(label)",
-          "font-size": 9,
+          "font-size": 12,
           color: "#5d6878",
           "text-background-color": "#ffffff",
           "text-background-opacity": 0.85,

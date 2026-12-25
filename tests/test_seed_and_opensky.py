@@ -19,6 +19,12 @@ def test_seed_shows_every_attack_type_and_runs_once(db):
     assert kinds == {"gps_spoofing", "jamming", "command_attack"}
     assert {row[0] for row in db.execute("SELECT raised_by FROM alerts")} == {"rules", "model"}
     assert alerts >= 9
+    # A drone cannot be in two places at once.
+    overlaps = db.execute(
+        "SELECT count(*) FROM flights a JOIN flights b ON a.drone_id = b.drone_id"
+        " AND a.id < b.id AND a.started_at <= b.ended_at AND b.started_at <= a.ended_at"
+    ).fetchone()
+    assert overlaps == (0,)
     assert seed(db, None) is None
 
 

@@ -9,7 +9,5 @@ the development database.
 
 **Key rule:** use fixed random seeds, so a failure can be repeated.
 
-**By phase**
-- Phase 1: detection rules, role checks, audit log entries
-- Phase 2: 30 to 50 agent scenarios and a prompt injection attempt
-- Phase 4: run in CI, failing if recall drops below a threshold
+**Run them:** `pytest -n 4`. Each process builds its own temporary tables, so
+tests can run side by side. The AI agent's tests use a stand-in for the model.

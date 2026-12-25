@@ -1,5 +1,6 @@
 """The command rule: who sent it, and does it follow the procedure?"""
 
+import re
 from datetime import timedelta
 
 from detector.data import Command
@@ -25,13 +26,21 @@ UNKNOWN_SOURCE_SCORE = 10.0
 ODD_ORDER_SCORE = 5.0
 
 
+def safe_name(source: str) -> str:
+    """A sender chooses its own name, so it may hold a message meant to trick a
+    person or the AI agent. Only pass on what looks like a plain name."""
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,32}", source):
+        return source
+    return "(hidden: not a normal sender name)"
+
+
 def odd_commands(commands: list[Command]) -> list[tuple[Command, float, str]]:
     """Return (command, score, why) for each command that breaks a rule."""
     found = []
     previous = None
     for command in commands:
         if command.source not in TRUSTED_SOURCES:
-            why = f"{command.command_type} came from an unknown source, {command.source}"
+            why = f"{command.command_type} came from an unknown source, {safe_name(command.source)}"
             found.append((command, UNKNOWN_SOURCE_SCORE, why))
         elif command.command_type not in ALLOWED_NEXT.get(previous, set()):
             why = f"{command.command_type} straight after {previous or 'nothing'} breaks procedure"

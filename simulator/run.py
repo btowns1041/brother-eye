@@ -108,10 +108,17 @@ def simulate(
     command_attacks=0,
     combined=0,
     together=False,
+    minutes_ago=0,
 ):
-    """Save some flights, with attacks on a few of them."""
+    """Save some flights, with attacks on a few of them.
+
+    They end now, or minutes_ago earlier. Keep two runs at least five minutes
+    apart, or the same drone would be flying in two places at once.
+    """
     rng = Random(seed)
-    started_at = datetime.now(UTC) - timedelta(seconds=FLIGHT_SECONDS)
+    started_at = datetime.now(UTC) - timedelta(
+        minutes=minutes_ago, seconds=FLIGHT_SECONDS
+    )
     plan = plan_attacks(rng, flights, attacks, drifts, jams, command_attacks, combined)
     start = 100 if together else None
 

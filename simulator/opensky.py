@@ -14,12 +14,15 @@ needed. Aircraft identities are dropped when recording.
 import argparse
 import json
 import math
+import ssl
 import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from random import Random
+
+import certifi
 
 from simulator.flight import FLIGHT_SECONDS, Attack, Point, move, spoof
 from simulator.scenario import SimFlight
@@ -37,11 +40,13 @@ JUMP_METERS = (2000, 5000)
 def record(minutes: float) -> None:
     """Ask OpenSky for positions every 10 seconds and save each aircraft's route."""
     routes: dict[str, dict[int, list]] = {}
+    # Python from python.org on a Mac has no list of trusted certificates.
+    trusted = ssl.create_default_context(cafile=certifi.where())
     polls = int(minutes * 60 / POLL_SECONDS) + 1
     for number in range(polls):
         began = time.monotonic()
         try:
-            with urllib.request.urlopen(URL, timeout=20) as response:
+            with urllib.request.urlopen(URL, timeout=20, context=trusted) as response:
                 states = json.load(response)["states"] or []
         except (urllib.error.URLError, TimeoutError, ValueError) as error:
             print(f"Request {number + 1} failed, carrying on: {error}")
@@ -56,6 +61,8 @@ def record(minutes: float) -> None:
         print(f"{number + 1}/{polls}: {len(routes)} aircraft so far", flush=True)
         if number + 1 < polls:
             time.sleep(max(0, POLL_SECONDS - (time.monotonic() - began)))
+    if not routes:
+        raise SystemExit("OpenSky sent no aircraft, so nothing was saved.")
     # Keep the movement and drop who it was.
     kept = [[r[t] for t in sorted(r)] for r in routes.values()]
     CACHE.parent.mkdir(exist_ok=True)

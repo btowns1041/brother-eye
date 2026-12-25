@@ -8,7 +8,7 @@ act on them.
 **Does not belong here:** database access, secrets, or the only copy of a
 permission check. Anyone can edit what runs in their browser.
 
-**By phase**
-- Phase 1: triage queue with approve and reject buttons, audit log view
-- Phase 2: incident page with a CesiumJS 3D map and replay timeline
-- Phase 3: link graph with Cytoscape.js
+**Files**
+- `index.html`, `app.js`: triage queue and audit log
+- `incident.html`, `incident.js`: 3D replay, evidence and AI suggestions
+- `graph.html`, `graph.js`: link graph

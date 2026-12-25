@@ -1,4 +1,4 @@
-"""Score the agent on the 36 scenarios, and write docs/AGENT_METRICS.md.
+"""Score the agent on every scenario, and write docs/AGENT_METRICS.md.
 
 Run from the project root, with Ollama running:  python -m agent.evaluate --write
 
@@ -47,6 +47,9 @@ def main():
         f"Written by `python -m agent.evaluate --write` using `{model_name()}`, a model that",
         "runs on this computer. An answer is right only if it suggests exactly the expected",
         "actions. The scenarios are in [agent/scenarios.py](../agent/scenarios.py).",
+        "",
+        "Read the score with care: the instructions and tools were improved using all but the",
+        "last group, so only that small group shows how the agent does on something new.",
         "",
         f"**{right} of {total} right ({right / total:.0%}).** It checked the evidence in "
         f"{looked} of {total}. Average time: {seconds:.1f} s for each alert.",

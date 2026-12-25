@@ -8,6 +8,8 @@ nothing the model says, or is tricked into saying, can do either.
 from datetime import timedelta
 from typing import Protocol
 
+from detector.command_rules import TRUSTED_SOURCES, safe_name
+
 ACTIONS = {
     "ignore_gps": "the drone's GPS is being faked",
     "switch_radio_link": "the radio link is being jammed",
@@ -130,9 +132,19 @@ class DatabaseStore:
         ).fetchall()
         return {
             "radio_link": link_summary(messages),
-            "commands": [{"command": c, "source": s} for c, s in commands],
+            "commands": [describe_command(c, s) for c, s in commands],
             "other_alerts_at_the_same_time": [{"alert_type": t, "reason": r} for t, r in others],
         }
+
+
+def describe_command(command: str, source: str) -> dict:
+    """Say whether the sender is known. The model must not judge that by the name:
+    in testing it trusted "ground-station-2", which only looks familiar."""
+    return {
+        "command": command,
+        "source": safe_name(source),
+        "source_is_known": source in TRUSTED_SOURCES,
+    }
 
 
 def link_summary(messages) -> dict:
