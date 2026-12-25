@@ -1,0 +1,52 @@
+# Everything in one command:  docker compose up --build
+# Then open http://127.0.0.1:8080 and sign in as "operator" or "viewer" with
+# the demo password below.
+#
+# These passwords are public, so this is for a demo on your own computer only.
+# The app listens on 127.0.0.1, and Postgres is not reachable from outside.
+
+name: brother-eye
+
+x-app: &app
+  build: .
+  image: brother-eye
+  environment:
+    DATABASE_URL: postgresql://brother_eye_app:local-demo-only@db:5432/brother_eye
+    DEMO_PASSWORD: ${DEMO_PASSWORD:-brother-eye-demo}
+    # The AI agent uses Ollama on your computer, if it is running.
+    OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  extra_hosts:
+    - host.docker.internal:host-gateway
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: brother_eye_app
+      POSTGRES_PASSWORD: local-demo-only
+      POSTGRES_DB: brother_eye
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U brother_eye_app -d brother_eye
+      interval: 2s
+      retries: 30
+
+  # Creates the tables and simulated flights, runs the detector, then exits.
+  simulator:
+    <<: *app
+    command: python -m db.seed
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *app
+    ports:
+      - 127.0.0.1:${APP_PORT:-8080}:8000
+    depends_on:
+      simulator:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: brother_eye_app
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: brother_eye
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U brother_eye_app -d brother_eye"
+          --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://brother_eye_app:ci-only@127.0.0.1:5432/brother_eye
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Lint
+        run: ruff check .
+      - name: Tests, using numpy for distances
+        run: pytest -n 4
+      - name: Build the C++ module
+        run: pip install ./native
+      - name: Tests again, using C++ for distances
+        run: pytest -n 4
+      - name: Fail if the detector got worse
+        run: python -m detector.evaluation.evaluate --check
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start everything with one command
+        run: docker compose up --build --detach
+      - name: Sign in and find alerts
+        run: python3 .github/smoke_test.py http://127.0.0.1:8080
+      - if: failure()
+        run: docker compose logs
