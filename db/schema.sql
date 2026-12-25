@@ -71,7 +71,8 @@ CREATE INDEX IF NOT EXISTS positions_flight_id_recorded_at_idx
 CREATE TABLE IF NOT EXISTS alerts (
     id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     flight_id        bigint NOT NULL REFERENCES flights (id),
-    alert_type       text NOT NULL CHECK (alert_type IN ('gps_spoofing')),
+    alert_type       text NOT NULL CHECK (alert_type IN
+                     ('gps_spoofing', 'jamming', 'command_attack')),
     score            double precision NOT NULL,
     reason           text NOT NULL,
     suggested_action text NOT NULL,
@@ -79,9 +80,19 @@ CREATE TABLE IF NOT EXISTS alerts (
                      CHECK (status IN ('pending', 'approved', 'rejected')),
     window_start     timestamptz NOT NULL,
     window_end       timestamptz NOT NULL,
+    raised_by        text NOT NULL DEFAULT 'rules'
+                     CHECK (raised_by IN ('rules', 'model')),
     created_at       timestamptz NOT NULL DEFAULT now(),
     CHECK (window_end >= window_start)
 );
+
+-- Databases made before Phase 3 get the new column and the two new alert types.
+-- Safe to rerun: each run replaces the rule with the same one.
+ALTER TABLE alerts ADD COLUMN IF NOT EXISTS raised_by text NOT NULL
+    DEFAULT 'rules' CHECK (raised_by IN ('rules', 'model'));
+ALTER TABLE alerts DROP CONSTRAINT IF EXISTS alerts_alert_type_check;
+ALTER TABLE alerts ADD CONSTRAINT alerts_alert_type_check
+    CHECK (alert_type IN ('gps_spoofing', 'jamming', 'command_attack'));
 
 CREATE INDEX IF NOT EXISTS alerts_flight_id_idx
     ON alerts (flight_id);
@@ -97,6 +108,21 @@ CREATE TABLE IF NOT EXISTS decisions (
 
 CREATE INDEX IF NOT EXISTS decisions_user_id_idx
     ON decisions (user_id);
+
+-- What the AI agent suggests for an alert. A suggestion changes nothing: only an
+-- operator's row in decisions does.
+CREATE TABLE IF NOT EXISTS proposals (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    alert_id   bigint NOT NULL REFERENCES alerts (id),
+    action     text NOT NULL CHECK (action IN ('ignore_gps', 'switch_radio_link',
+               'block_command_source', 'verify_with_operator', 'no_action')),
+    reason     text NOT NULL,
+    model      text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS proposals_alert_id_idx
+    ON proposals (alert_id);
 
 -- Audit log: rows can be added, never changed or removed
 
@@ -134,7 +160,20 @@ CREATE TABLE IF NOT EXISTS attack_labels (
 ALTER TABLE attack_labels ADD COLUMN IF NOT EXISTS technique text NOT NULL
     DEFAULT 'jump' CHECK (technique IN ('jump', 'drift'));
 
--- Unused until Phase 3
+-- The same answer key for every attack type, as one window per attack. Jamming
+-- needs this: a lost report has no position to put a label on.
+CREATE TABLE IF NOT EXISTS attack_windows (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    flight_id   bigint NOT NULL REFERENCES flights (id),
+    attack_type text NOT NULL
+                CHECK (attack_type IN ('gps_spoofing', 'jamming', 'command_attack')),
+    technique   text NOT NULL,
+    started_at  timestamptz NOT NULL,
+    ended_at    timestamptz NOT NULL,
+    CHECK (ended_at >= started_at)
+);
+
+-- Commands sent to a drone, and when each of its reports was sent and received
 
 CREATE TABLE IF NOT EXISTS commands (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

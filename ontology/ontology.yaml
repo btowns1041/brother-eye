@@ -7,7 +7,7 @@
 # - Properties are required unless marked "required: false".
 # - "status: planned" hides a type from the API until it is built.
 #
-# Never list users.password_hash or the attack_labels table here. Anything in
+# Never list users.password_hash, attack_labels or attack_windows here. Anything in
 # this file can be shown to users, and the labels are the detector's answer key.
 
 version: 1
@@ -64,13 +64,14 @@ object_types:
     properties:
       id: { type: integer, label: ID }
       flight_id: { type: integer, label: Flight ID }
-      alert_type: { type: enum, label: Type, values: [gps_spoofing] }
+      alert_type: { type: enum, label: Type, values: [gps_spoofing, jamming, command_attack] }
       score: { type: float, label: Score }
       reason: { type: string, label: Reason }
       suggested_action: { type: string, label: Suggested action }
       status: { type: enum, label: Status, values: [pending, approved, rejected] }
       window_start: { type: timestamp, label: Window start }
       window_end: { type: timestamp, label: Window end }
+      raised_by: { type: enum, label: Found by, values: [rules, model] }
       created_at: { type: timestamp, label: Raised }
 
   # Every user, viewers included. If an operator becomes a viewer, their past
@@ -89,7 +90,6 @@ object_types:
 
   Command:
     label: Command
-    status: planned
     table: commands
     primary_key: id
     title_property: command_type
@@ -102,7 +102,6 @@ object_types:
 
   TelemetryMessage:
     label: Telemetry message
-    status: planned
     table: telemetry_messages
     primary_key: id
     title_property: sequence_number
@@ -112,6 +111,23 @@ object_types:
       sequence_number: { type: integer, label: Sequence number }
       sent_at: { type: timestamp, label: Sent }
       received_at: { type: timestamp, label: Received }
+
+  # Written by the AI agent. It suggests; only an operator decides.
+  Proposal:
+    label: AI suggestion
+    table: proposals
+    primary_key: id
+    title_property: action
+    properties:
+      id: { type: integer, label: ID }
+      alert_id: { type: integer, label: Alert ID }
+      action:
+        type: enum
+        label: Suggested action
+        values: [ignore_gps, switch_radio_link, block_command_source, verify_with_operator, no_action]
+      reason: { type: string, label: Reason }
+      model: { type: string, label: AI model }
+      created_at: { type: timestamp, label: Suggested }
 
 link_types:
   flew:
@@ -150,7 +166,6 @@ link_types:
 
   received:
     label: received
-    status: planned
     from: Flight
     to: Command
     cardinality: one_to_many
@@ -158,11 +173,17 @@ link_types:
 
   sent:
     label: sent
-    status: planned
     from: Flight
     to: TelemetryMessage
     cardinality: one_to_many
     foreign_key: { table: telemetry_messages, column: flight_id }
+
+  suggested:
+    label: got suggestion
+    from: Alert
+    to: Proposal
+    cardinality: one_to_many
+    foreign_key: { table: proposals, column: alert_id }
 
   # Worked out by backend/incident.py: other drones within 1 km of the alert's
   # flight, from a minute before its window to a minute after.

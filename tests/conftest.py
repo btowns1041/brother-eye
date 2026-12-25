@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from db.connection import connect
@@ -13,8 +15,10 @@ def db():
     """
     conn = connect()
     try:
-        conn.execute("CREATE SCHEMA test_run")
-        conn.execute("SET LOCAL search_path TO test_run")
+        # Named after the process, so tests can run in parallel (pytest -n 4).
+        schema = f"test_run_{os.getpid()}"
+        conn.execute(f"CREATE SCHEMA {schema}")
+        conn.execute(f"SET LOCAL search_path TO {schema}")
         conn.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
         yield conn
     finally:

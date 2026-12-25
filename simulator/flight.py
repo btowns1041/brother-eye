@@ -25,6 +25,18 @@ class Point:
     spoofed: bool = False
     # How it was faked: "jump" or "drift". Saved with the label, for evaluation.
     technique: str | None = None
+    # Counts up by one per report sent, so a missing number is a lost report.
+    sequence: int = 0
+
+
+@dataclass(frozen=True)
+class Attack:
+    """The answer key for one attack: what it was and when it happened."""
+
+    attack_type: str  # "gps_spoofing", "jamming" or "command_attack"
+    technique: str
+    started_at: datetime
+    ended_at: datetime
 
 
 def move(latitude, longitude, distance_m, heading_deg):
@@ -76,15 +88,17 @@ def next_waypoint(rng, latitude, longitude, heading_deg):
     return waypoint, rng.uniform(50, 120)
 
 
-def fly(rng: Random, started_at: datetime) -> list[Point]:
+def fly(rng: Random, started_at: datetime, home_at: int | None = None) -> list[Point]:
     """Return a normal flight with one GPS report per second.
 
     The drone flies straight to a waypoint, turns towards the next one at no
     more than TURN_RATE_DEG_PER_S, and climbs or descends gently between legs.
-    Small gusts nudge its heading and speed.
+    Small gusts nudge its heading and speed. From second home_at, if given, it
+    heads back to where it took off, as it does after a return-to-home command.
     """
     latitude = BASE_LATITUDE + rng.uniform(-0.02, 0.02)
     longitude = BASE_LONGITUDE + rng.uniform(-0.02, 0.02)
+    launch = (latitude, longitude)
     altitude_m = rng.uniform(50, 120)
     cruise_mps = rng.uniform(8, 15)
     speed_mps = cruise_mps
@@ -93,6 +107,8 @@ def fly(rng: Random, started_at: datetime) -> list[Point]:
 
     points = []
     for second in range(FLIGHT_SECONDS):
+        if home_at is not None and second == home_at:
+            target_lat, target_lon = launch
         north, east = offset_m(latitude, longitude, target_lat, target_lon)
         if math.hypot(north, east) < 2 * speed_mps:
             (target_lat, target_lon), target_alt = next_waypoint(
@@ -125,16 +141,23 @@ def fly(rng: Random, started_at: datetime) -> list[Point]:
                 altitude_m=round(altitude_m, 1),
                 speed_mps=speed_mps,
                 heading_deg=heading_deg,
+                sequence=second,
             )
         )
     return points
 
 
-def spoof(rng: Random, points: list[Point]) -> list[Point]:
+def spoof(
+    rng: Random,
+    points: list[Point],
+    start: int | None = None,
+    jump_meters: tuple[float, float] = (300, 800),
+) -> list[Point]:
     """Return a copy of the flight with 30 to 60 seconds of faked positions."""
-    start = rng.randint(60, 180)
+    if start is None:
+        start = rng.randint(60, 180)
     end = start + rng.randint(30, 60)
-    distance_m = rng.uniform(300, 800)
+    distance_m = rng.uniform(*jump_meters)
     direction_deg = rng.uniform(0, 360)
 
     result = []
@@ -150,7 +173,7 @@ def spoof(rng: Random, points: list[Point]) -> list[Point]:
     return result
 
 
-def drift(rng: Random, points: list[Point]) -> list[Point]:
+def drift(rng: Random, points: list[Point], start: int | None = None) -> list[Point]:
     """Return a copy with the reported position pulled slowly away, then back.
 
     The fake position moves at most a few metres a second relative to the real
@@ -159,7 +182,8 @@ def drift(rng: Random, points: list[Point]) -> list[Point]:
     from the drone's flight controller, not GPS, so they stay true. The gap
     between the two is what a model can learn to notice.
     """
-    start = rng.randint(40, 120)
+    if start is None:
+        start = rng.randint(40, 120)
     half = rng.randint(45, 75)  # seconds pulling away, then as many coming back
     rate_mps = rng.uniform(3, 5)
     direction_deg = rng.uniform(0, 360)

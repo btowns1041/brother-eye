@@ -28,16 +28,22 @@ def load(tmp_path):
 
 def test_active_types_are_the_built_types():
     ontology = load_ontology()
-    assert set(ontology.active_objects) == {"Drone", "Flight", "Position", "Alert", "Operator"}
+    assert set(ontology.active_objects) == {
+        "Drone", "Flight", "Position", "Alert", "Operator",
+        "Command", "TelemetryMessage", "Proposal",
+    }
     assert set(ontology.active_links) == {
-        "flew", "recorded", "triggered", "decided", "affected_nearby"
+        "flew", "recorded", "triggered", "decided", "affected_nearby",
+        "received", "sent", "suggested",
     }
 
 
-def test_planned_types_are_loaded_but_not_active():
-    ontology = load_ontology()
-    planned = set(ontology.object_types) - set(ontology.active_objects)
-    assert planned == {"Command", "TelemetryMessage"}
+def test_planned_types_are_loaded_but_not_active(config, load):
+    config["object_types"]["Proposal"]["status"] = "planned"
+    config["link_types"]["suggested"]["status"] = "planned"
+    ontology = load(config)
+    assert "Proposal" in ontology.object_types
+    assert "Proposal" not in ontology.active_objects
 
 
 def test_decided_link_carries_the_decision():
@@ -51,7 +57,7 @@ def test_passwords_and_attack_labels_are_not_exposed():
     ontology = load_ontology()
     tables = {o.table for o in ontology.object_types.values()}
     names = {p for o in ontology.object_types.values() for p in o.properties}
-    assert "attack_labels" not in tables
+    assert not {"attack_labels", "attack_windows"} & tables
     assert not any("password" in name or "spoofed" in name for name in names)
 
 
@@ -62,7 +68,7 @@ def test_unknown_object_in_link(config, load):
 
 
 def test_active_link_to_planned_object(config, load):
-    config["link_types"]["received"]["status"] = "active"
+    config["object_types"]["Command"]["status"] = "planned"
     with pytest.raises(OntologyError, match="uses planned object type 'Command'"):
         load(config)
 

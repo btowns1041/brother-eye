@@ -28,3 +28,9 @@ htmlcov/
 # Local logs and database dumps
 *.log
 *.dump
+
+# Rebuilt in seconds by python -m detector.train
+detector/model.joblib
+
+# OpenSky data stays on this computer (see simulator/README.md)
+data/

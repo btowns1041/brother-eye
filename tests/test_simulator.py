@@ -1,5 +1,5 @@
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from random import Random
 
 from detector.rules import Report, find_jumps
@@ -17,7 +17,7 @@ from simulator.flight import (
 )
 from simulator.run import DRONE_MAX_SPEED_MPS, simulate
 
-START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+START = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def distance_m(a, b):
@@ -92,7 +92,8 @@ def test_simulate_saves_flights_and_labels(db):
         "SELECT count(DISTINCT flight_id) FROM attack_labels"
         " JOIN positions ON positions.id = attack_labels.position_id"
     ).fetchone()[0]
-    assert positions == 4 * FLIGHT_SECONDS
+    # The normal radio link loses about 1 % of reports.
+    assert 0.95 * 4 * FLIGHT_SECONDS < positions <= 4 * FLIGHT_SECONDS
     assert attacked_flights == 2
 
 

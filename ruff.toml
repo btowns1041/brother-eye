@@ -1,0 +1,9 @@
+line-length = 100
+target-version = "py311"
+
+[lint]
+# Mistakes (E, F, B), import order (I) and outdated syntax (UP)
+select = ["E", "F", "B", "I", "UP"]
+# FastAPI's Depends(...) belongs in default arguments. zip() is only used here
+# on lists that match, or on purpose with one shorter.
+ignore = ["B008", "B905"]
