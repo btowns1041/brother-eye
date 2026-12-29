@@ -79,8 +79,13 @@ scenarios written after the fixes. Four is too few to prove much. In the one
 miss it also suggested blocking a sender that really was unknown. That is
 arguably right, but I did not change the answer after seeing it.
 
+**It was only half fixed:** a later review found the same hole one field over. I
+had cleaned the sender's name but not the command's name, which an attacker also
+writes. Commands that are not on the known list are now hidden too.
+
 **Lesson:** telling a model to be careful is not a defence. Limit what reaches
-it and what it can do.
+it and what it can do. After fixing one field, check every other field that the
+same person can write.
 
 ## The model did not carry over to real aircraft
 
@@ -113,6 +118,19 @@ drones. Every test passed.
 **Fix:** the batches are an hour apart, and a test now checks for overlaps.
 
 **Lesson:** look at the real screens. Tests only find what you thought to check.
+
+## Another site's outage took down my page
+
+**Problem:** the 3D map library comes from a public file host. One day the host
+answered with a bot check, and the incident page stopped with "Cesium is not
+defined". The timeline and the nearby drones vanished as well, although neither
+needs the map.
+
+**Fix:** the page fills in everything else first and loads the map last. If the
+map fails, it says so, and the operator can still read the evidence and decide.
+
+**Lesson:** decide what must keep working when something you do not control
+breaks.
 
 ## Known limits
 

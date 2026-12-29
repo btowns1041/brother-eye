@@ -208,6 +208,21 @@ def incident(
     return result
 
 
+def lock_pending_alert(conn: psycopg.Connection, alert_id: int) -> None:
+    """Stop anyone else changing this alert until the transaction ends.
+
+    Refuses an alert that is missing or already decided. Call it inside a
+    transaction, before saving anything about the alert.
+    """
+    row = conn.execute(
+        "SELECT status FROM alerts WHERE id = %s FOR UPDATE", (alert_id,)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such alert.")
+    if row[0] != "pending":
+        raise HTTPException(409, f"This alert was already {row[0]}.")
+
+
 @app.post("/api/alerts/{alert_id}/decision")
 def decide(
     alert_id: int,
@@ -222,14 +237,7 @@ def decide(
     records the decision. Nothing is carried out automatically.
     """
     with conn.transaction():
-        # FOR UPDATE locks the alert, so two operators cannot decide it at once.
-        row = conn.execute(
-            "SELECT status FROM alerts WHERE id = %s FOR UPDATE", (alert_id,)
-        ).fetchone()
-        if row is None:
-            raise HTTPException(404, "No such alert.")
-        if row[0] != "pending":
-            raise HTTPException(409, f"This alert was already {row[0]}.")
+        lock_pending_alert(conn, alert_id)
         conn.execute(
             "INSERT INTO decisions (alert_id, user_id, decision, reason)"
             " VALUES (%s, %s, %s, %s)",
@@ -274,6 +282,8 @@ def ask_agent(
         raise HTTPException(503, str(error)) from error
 
     with conn.transaction():
+        # The model can take a while, so someone may have decided meanwhile.
+        lock_pending_alert(conn, alert_id)
         for proposal in result.proposals:
             conn.execute(
                 "INSERT INTO proposals (alert_id, action, reason, model) VALUES (%s, %s, %s, %s)",

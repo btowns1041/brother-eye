@@ -326,10 +326,6 @@ function setUpReplay(viewer, data) {
   play(!reducedMotion.matches);
 }
 
-function jumpTo(viewer, iso) {
-  viewer.clock.currentTime = julian(iso);
-}
-
 function showAlert(data, alertType) {
   const { alert } = data;
   $("#title").textContent = `${words(alert.alert_type)} on ${data.drone.callsign}`;
@@ -424,7 +420,7 @@ const WINDOW_OPENS = {
   command_attack: "Alert starts: suspicious command",
 };
 
-function showEvents(viewer, data) {
+function showEvents(data, jumpTo) {
   const events = [
     { at: data.replay.start, text: "Replay starts" },
     { at: data.alert.window_start, text: WINDOW_OPENS[data.alert.alert_type] },
@@ -441,20 +437,20 @@ function showEvents(viewer, data) {
       const button = make("button", "event", make("time", "", timeOf(event.at)), event.text);
       button.type = "button";
       button.dataset.at = (new Date(event.at) - new Date(data.replay.start)) / 1000;
-      button.addEventListener("click", () => jumpTo(viewer, event.at));
+      button.addEventListener("click", () => jumpTo(event.at));
       return make("li", "", button);
     }),
   );
 }
 
-function showNearby(viewer, data) {
+function showNearby(data, jumpTo) {
   const head = make(
     "tr", "", ...["Drone", "Closest", "When", "Alert"].map((label) => make("th", "", label)),
   );
   const rows = data.nearby.map((other) => {
     const when = make("button", "", timeOf(other.closest_at));
     when.type = "button";
-    when.addEventListener("click", () => jumpTo(viewer, other.closest_at));
+    when.addEventListener("click", () => jumpTo(other.closest_at));
     const alerts = other.alert_ids.flatMap((id) => {
       const link = make("a", "", `#${id}`);
       link.href = `incident.html?alert=${encodeURIComponent(id)}`;
@@ -475,6 +471,34 @@ function showNearby(viewer, data) {
     head.hidden = true;
   }
   $("#nearby").replaceChildren(head, ...rows);
+}
+
+// The map, the drones on it and the replay controls. Returns the viewer.
+function setUpMap(data) {
+  const viewer = makeViewer();
+  setBasemap(viewer, "satellite");
+  $("#basemap").addEventListener("change", (event) => setBasemap(viewer, event.target.value));
+  setUpReplay(viewer, data);
+  fixedSun(viewer, data);
+
+  // An airliner is high enough to see already, so do not stretch its height.
+  if (Math.max(...data.track.map((point) => point.altitude_m)) > 1000) {
+    $("#exaggerate").checked = false;
+  }
+  const scale = () => ($("#exaggerate").checked ? HEIGHT_SCALE : 1);
+  let drone = draw(viewer, data, scale());
+  frameIncident(viewer, data, scale());
+  $("#follow-name").textContent = data.drone.callsign;
+  const follow = () => {
+    viewer.trackedEntity = $("#follow").checked ? drone : undefined;
+    if (!$("#follow").checked) frameIncident(viewer, data, scale());
+  };
+  $("#follow").addEventListener("change", follow);
+  $("#exaggerate").addEventListener("change", () => {
+    drone = draw(viewer, data, scale());
+    follow();
+  });
+  return viewer;
 }
 
 async function main() {
@@ -499,32 +523,24 @@ async function main() {
   setUpAgent(data.alert, user);
   await showProposals(data.alert);
 
-  const viewer = makeViewer();
-  setBasemap(viewer, "satellite");
-  $("#basemap").addEventListener("change", (event) => setBasemap(viewer, event.target.value));
-  setUpReplay(viewer, data);
-  fixedSun(viewer, data);
+  let viewer = null;
+  const jumpTo = (iso) => { viewer.clock.currentTime = julian(iso); };
+  showEvents(data, jumpTo);
+  showNearby(data, jumpTo);
 
-  // An airliner is high enough to see already, so do not stretch its height.
-  if (Math.max(...data.track.map((point) => point.altitude_m)) > 1000) {
-    $("#exaggerate").checked = false;
+  // Last, because it needs a library from another site and a graphics card. An
+  // operator can still read the evidence and decide if either is missing.
+  try {
+    viewer = setUpMap(data);
+  } catch (error) {
+    console.error(error);
+    const note = make("p", "", "The 3D map could not load. The evidence and decision still work.");
+    note.setAttribute("role", "alert");
+    $(".replay").replaceChildren(note);
+    for (const button of document.querySelectorAll("#events button, #nearby button")) {
+      button.disabled = true; // they only move the replay
+    }
   }
-  const scale = () => ($("#exaggerate").checked ? HEIGHT_SCALE : 1);
-  let drone = draw(viewer, data, scale());
-  frameIncident(viewer, data, scale());
-  $("#follow-name").textContent = data.drone.callsign;
-  const follow = () => {
-    viewer.trackedEntity = $("#follow").checked ? drone : undefined;
-    if (!$("#follow").checked) frameIncident(viewer, data, scale());
-  };
-  $("#follow").addEventListener("change", follow);
-  $("#exaggerate").addEventListener("change", () => {
-    drone = draw(viewer, data, scale());
-    follow();
-  });
-
-  showEvents(viewer, data);
-  showNearby(viewer, data);
 }
 
 main().catch((error) => showMessage(error.message));

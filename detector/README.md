@@ -12,6 +12,7 @@ say why it fired, so an operator can judge it.
 
 **Files**
 - `rules.py`, `link_rules.py`, `command_rules.py`: one rule for each attack type
+- `findings.py`: what a check reports, and joining nearby trouble into one alert
 - `features.py`: turns a flight into numbers for the model
 - `model.py`, `train.py`: the Isolation Forest
 - `check.py`: runs everything on one flight and merges duplicates

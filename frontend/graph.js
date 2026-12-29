@@ -212,6 +212,10 @@ async function main() {
     showMessage("Sign in from the queue first, then open the graph from there.");
     return;
   }
+  if (typeof cytoscape === "undefined") {
+    showMessage("The graph library could not load. Check your internet connection, then reload.");
+    return;
+  }
   const [ontology, user] = await Promise.all([api("/api/ontology"), api("/api/me")]);
   objectTypes = ontology.object_types;
   showUser(user);

@@ -16,7 +16,7 @@ from sklearn.ensemble import IsolationForest
 
 from detector.data import FlightData
 from detector.features import FEATURES, NAMES, flight_features
-from detector.rules import Finding
+from detector.findings import Finding, group_close
 
 MODEL_FILE = Path(__file__).resolve().parent / "model.joblib"
 TREES = 200
@@ -98,15 +98,9 @@ def check_flight_model(flight: FlightData, model: Model) -> list[Finding]:
     if len(times) == 0:
         return []
     scores = model.scores(rows)
-    groups: list[list[int]] = []
-    for index in np.flatnonzero(scores > model.threshold):
-        if groups and times[index] - times[groups[-1][-1]] <= MERGE:
-            groups[-1].append(index)
-        else:
-            groups.append([index])
-
+    flagged = np.flatnonzero(scores > model.threshold)
     findings = []
-    for group in groups:
+    for group in group_close(flagged, MERGE, lambda index: (times[index], times[index])):
         if len(group) < MIN_FLAGGED:
             continue
         attack_type, reason = explain(model, rows[group])

@@ -2,9 +2,10 @@
 
 from detector.command_rules import check_commands
 from detector.data import FlightData
+from detector.findings import Finding
 from detector.link_rules import check_link
 from detector.model import Model, check_flight_model
-from detector.rules import Finding, check_flight
+from detector.rules import check_flight
 
 
 def check_rules(flight: FlightData) -> list[Finding]:

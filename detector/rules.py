@@ -5,8 +5,9 @@ which positions were really attacked.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from detector.findings import Finding, group_close
 from detector.geo import haversine_m, step_distances
 
 # GPS error alone can make a drone look about 10 % faster than it is, so allow
@@ -14,7 +15,7 @@ from detector.geo import haversine_m, step_distances
 SPEED_MARGIN = 1.5
 # Jumps this close together belong to the same alert. A faked section usually
 # shows two: one jump away from the real track and one jump back.
-MERGE_SECONDS = 120
+MERGE = timedelta(seconds=120)
 
 
 @dataclass(frozen=True)
@@ -24,18 +25,6 @@ class Report:
     recorded_at: datetime
     latitude: float
     longitude: float
-
-
-@dataclass(frozen=True)
-class Finding:
-    """A stretch of a flight that looks spoofed."""
-
-    window_start: datetime
-    window_end: datetime
-    score: float
-    reason: str
-    alert_type: str = "gps_spoofing"
-    raised_by: str = "rules"
 
 
 @dataclass(frozen=True)
@@ -66,15 +55,9 @@ def find_jumps(reports: list[Report], max_speed_mps: float) -> list[Jump]:
 
 def check_flight(reports: list[Report], max_speed_mps: float) -> list[Finding]:
     """Group a flight's impossible jumps into findings, worst first."""
-    groups: list[list[Jump]] = []
-    for jump in find_jumps(reports, max_speed_mps):
-        if groups and (jump.start - groups[-1][-1].end).total_seconds() <= MERGE_SECONDS:
-            groups[-1].append(jump)
-        else:
-            groups.append([jump])
-
+    jumps = find_jumps(reports, max_speed_mps)
     findings = []
-    for group in groups:
+    for group in group_close(jumps, MERGE, lambda jump: (jump.start, jump.end)):
         worst = max(group, key=lambda jump: jump.speed_mps)
         seconds = (worst.end - worst.start).total_seconds()
         reason = (

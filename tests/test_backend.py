@@ -181,6 +181,26 @@ def test_agent_suggests_but_never_decides(client, db, monkeypatch):
     assert (newest["action"], newest["user"]) == ("agent.asked", "Olive")
 
 
+def test_a_suggestion_that_arrives_after_the_decision_is_not_saved(client, db, monkeypatch):
+    from agent.agent import Result
+
+    operator = sign_in(client, "olive")
+    alert_id = pending_alert_id(client, operator)
+
+    def slow_agent(alert, store):
+        # Someone decides while the model is still thinking.
+        url = f"/api/alerts/{alert_id}/decision"
+        client.post(url, json={"decision": "approved"}, headers=operator)
+        return Result([{"action": "ignore_gps", "reason": "It jumped."}], ["fetch_evidence"])
+
+    monkeypatch.setattr("backend.app.suggest", slow_agent)
+    response = client.post(f"/api/alerts/{alert_id}/suggest", headers=operator)
+    assert response.status_code == 409
+    assert db.execute("SELECT count(*) FROM proposals").fetchone() == (0,)
+    newest = client.get("/api/audit", headers=operator).json()[0]
+    assert newest["action"] == "alert.approved"
+
+
 def test_agent_being_offline_is_a_clear_error(client, monkeypatch):
     monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")
     headers = sign_in(client, "olive")

@@ -8,7 +8,7 @@ nothing the model says, or is tricked into saying, can do either.
 from datetime import timedelta
 from typing import Protocol
 
-from detector.command_rules import TRUSTED_SOURCES, safe_name
+from detector.command_rules import TRUSTED_SOURCES, safe_command, safe_name
 
 ACTIONS = {
     "ignore_gps": "the drone's GPS is being faked",
@@ -141,7 +141,7 @@ def describe_command(command: str, source: str) -> dict:
     """Say whether the sender is known. The model must not judge that by the name:
     in testing it trusted "ground-station-2", which only looks familiar."""
     return {
-        "command": command,
+        "command": safe_command(command),
         "source": safe_name(source),
         "source_is_known": source in TRUSTED_SOURCES,
     }

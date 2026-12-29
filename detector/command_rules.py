@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 
 from detector.data import Command
-from detector.rules import Finding
+from detector.findings import Finding, group_close
 
 TRUSTED_SOURCES = {"ground_station", "mission_planner"}
 # Which commands may come straight after which. None means "first of the flight".
@@ -34,28 +34,33 @@ def safe_name(source: str) -> str:
     return "(hidden: not a normal sender name)"
 
 
+def safe_command(command_type: str) -> str:
+    """An attacker writes this field too. We know every real command, so anything
+    else is hidden rather than passed on."""
+    return command_type if command_type in ALLOWED_NEXT else "(hidden: not a known command)"
+
+
 def odd_commands(commands: list[Command]) -> list[tuple[Command, float, str]]:
     """Return (command, score, why) for each command that breaks a rule."""
     found = []
     previous = None
     for command in commands:
+        name = safe_command(command.command_type)
         if command.source not in TRUSTED_SOURCES:
-            why = f"{command.command_type} came from an unknown source, {safe_name(command.source)}"
+            why = f"{name} came from an unknown source, {safe_name(command.source)}"
             found.append((command, UNKNOWN_SOURCE_SCORE, why))
         elif command.command_type not in ALLOWED_NEXT.get(previous, set()):
-            why = f"{command.command_type} straight after {previous or 'nothing'} breaks procedure"
+            before = safe_command(previous) if previous else "nothing"
+            why = f"{name} straight after {before} breaks procedure"
             found.append((command, ODD_ORDER_SCORE, why))
         previous = command.command_type
     return found
 
 
 def check_commands(commands: list[Command]) -> list[Finding]:
-    groups: list[list] = []
-    for item in odd_commands(commands):
-        if groups and item[0].issued_at - groups[-1][-1][0].issued_at <= MERGE:
-            groups[-1].append(item)
-        else:
-            groups.append([item])
+    groups = group_close(
+        odd_commands(commands), MERGE, lambda item: (item[0].issued_at, item[0].issued_at)
+    )
     findings = [
         Finding(
             window_start=group[0][0].issued_at,
